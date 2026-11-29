@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""Creative Aldi Stickman Animation — satu pintu untuk semua perintah.
+
+  python sa.py check [--test]                     cek lingkungan (+ uji render nyata)
+  python sa.py selftest [--three]                 uji fondasi teknis lengkap
+  python sa.py new <nama> --audio a.mp3 [--transcript t.json | --script naskah.txt] [--aspect 9:16 --res 1080p --fps 30 --root DIR]
+  python sa.py words <project> --transcript t.json
+  python sa.py align <project> --audio audio/narration.mp3 --script script.txt
+  python sa.py captions <project> [--max-words 2]
+  python sa.py show <project> [--from 0 --to 20]   tabel kata+waktu untuk memilih titik potong adegan
+  python sa.py build <project>                    storyboard.json → timeline.json
+  python sa.py stills <project> 1.2,4,9.5 [--overview] [--res 720p]
+  python sa.py render <project> [--scenes s02,s04] [--res 720p]
+  python sa.py encode <project> [--name judul] [--res 720p]
+  python sa.py qc <project> [--video file.mp4]
+  python sa.py make <project> [--res 720p] [--scenes s03] [--name judul]   pipeline lengkap
+  python sa.py preview <project>                  server pratinjau interaktif di browser
+
+Otomatis memakai venv milik skill (<skill>/.venv) bila ada.
+"""
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+SKILL = HERE.parent
+
+
+def venv_python():
+    for c in (SKILL / ".venv" / "bin" / "python", SKILL / ".venv" / "Scripts" / "python.exe"):
+        if c.exists():
+            return c
+    return None
+
+
+def main():
+    vp = venv_python()
+    if vp and Path(sys.executable).resolve() != vp.resolve() and not os.environ.get("SA_NO_VENV"):
+        os.environ["SA_NO_VENV"] = "1"
+        sys.exit(subprocess.call([str(vp), __file__, *sys.argv[1:]]))
+    if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help"):
+        print(__doc__); return
+    cmd, rest = sys.argv[1], sys.argv[2:]
+    py = sys.executable
+    table = {
+        "check": ["check_env.py"], "new": ["new_project.py"], "words": ["timeline.py", "words"],
+        "captions": ["timeline.py", "captions"], "show": ["timeline.py", "show"], "build": ["timeline.py", "build"],
+        "align": ["audio_align.py"], "render": ["render.py"], "encode": ["encode.py"], "qc": ["qc.py"], "make": ["make_video.py"],
+    }
+    if cmd == "selftest":
+        sys.exit(subprocess.call([py, str(SKILL / "tests" / "selftest.py"), *rest]))
+    if cmd == "stills":
+        if len(rest) < 2:
+            sys.exit("pakai: sa.py stills <project> 1.0,2.5 [--overview]")
+        sys.exit(subprocess.call([py, str(HERE / "render.py"), rest[0], "--stills", rest[1], *rest[2:]]))
+    if cmd == "preview":
+        sys.path.insert(0, str(HERE))
+        from common import start_server
+        srv, port = start_server(Path(rest[0]).resolve())
+        print(f"Buka: http://127.0.0.1:{port}/skill/engine/player.html?project=/project/&preview=1  (Ctrl+C untuk berhenti; Spasi = play/pause)")
+        try:
+            import time
+            while True:
+                time.sleep(3600)
+        except KeyboardInterrupt:
+            srv.shutdown()
+        return
+    if cmd not in table:
+        sys.exit(f"perintah tidak dikenal: {cmd}\n{__doc__}")
+    script, *pre = table[cmd]
+    sys.exit(subprocess.call([py, str(HERE / script), *pre, *rest]))
+
+
+if __name__ == "__main__":
+    main()

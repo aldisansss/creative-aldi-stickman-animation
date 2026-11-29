@@ -1,0 +1,8 @@
+dist/
+__pycache__/
+.venv/
+node_modules/
+skills/creative-aldi-stickman-animation/engine/vendor/three*.js
+skills/creative-aldi-stickman-animation/engine/vendor/THREE_LICENSE.txt
+stickman_projects/
+selftest-output/

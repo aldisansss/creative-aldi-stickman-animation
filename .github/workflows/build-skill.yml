@@ -1,0 +1,54 @@
+name: Build & test skill
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: FFmpeg (apt Ubuntu resmi)
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Paket Python (PyPI)
+        run: pip install -r skills/creative-aldi-stickman-animation/requirements.txt
+      - name: Chromium (installer resmi Playwright)
+        run: python -m playwright install --with-deps chromium
+      - name: three.js (registry npm) → engine/vendor
+        working-directory: skills/creative-aldi-stickman-animation
+        run: npm install --no-audit --no-fund
+      - name: Self-test (2D, Lite3D, Three.js, audio, MP4)
+        run: python skills/creative-aldi-stickman-animation/tests/selftest.py --three --keep selftest-output
+      - name: Build zip untuk Claude.ai
+        run: python build_skill_zip.py --require-three
+      - uses: actions/upload-artifact@v4
+        with:
+          name: creative-aldi-stickman-animation-skill
+          path: dist/creative-aldi-stickman-animation.zip
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: selftest-output
+          path: selftest-output/**/exports/*.mp4
+      - name: Lampirkan zip ke Release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" dist/creative-aldi-stickman-animation.zip --clobber

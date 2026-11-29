@@ -1,0 +1,314 @@
+// Lite3D — renderer 3D software di atas Canvas 2D (tanpa WebGL, tanpa dependensi).
+// Tampilan: flat/toon-shaded + outline kartun → "terlihat 2D, tetapi ruang & kamera 3D".
+// Painter's algorithm per-layer: layer 0 (lantai/dinding/langit-langit) → bayangan → layer 1 (isi) → layer 2 (glow/partikel).
+import { v3, clamp, hexToRgb, rgbStr, smoothstep, deg } from '../core/math.js';
+import { drawStickman } from '../character/stickman.js';
+import { toWorld, rotOnly } from './world.js';
+import { cameraBasis } from '../camera/camera3d.js';
+
+const NEAR = 0.06;
+
+function newell(pts) {
+  let nx = 0, ny = 0, nz = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i], b = pts[(i + 1) % pts.length];
+    nx += (a[1] - b[1]) * (a[2] + b[2]); ny += (a[2] - b[2]) * (a[0] + b[0]); nz += (a[0] - b[0]) * (a[1] + b[1]);
+  }
+  return v3.norm([nx, ny, nz]);
+}
+
+// Clip poligon (titik kamera + atribut uv) pada z > NEAR
+function clipNear(poly) {
+  const out = [];
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length];
+    const ain = a.c[2] > NEAR, bin = b.c[2] > NEAR;
+    if (ain) out.push(a);
+    if (ain !== bin) {
+      const k = (NEAR - a.c[2]) / (b.c[2] - a.c[2]);
+      out.push({ c: v3.lerp(a.c, b.c, k), uv: a.uv && b.uv ? [a.uv[0] + (b.uv[0] - a.uv[0]) * k, a.uv[1] + (b.uv[1] - a.uv[1]) * k] : null, w: v3.lerp(a.w, b.w, k) });
+    }
+  }
+  return out;
+}
+
+function convexHull2(pts) { // [x,z]
+  const p = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], up = [];
+  for (const q of p) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+  for (const q of p.reverse()) { while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
+  return lo.slice(0, -1).concat(up.slice(0, -1));
+}
+
+function drawTexTri(ctx, img, p0, p1, p2, t0, t1, t2) {
+  const [x0, y0] = p0, [x1, y1] = p1, [x2, y2] = p2;
+  const [u0, v0] = t0, [u1, v1] = t1, [u2, v2] = t2;
+  const det = u0 * v1 + v0 * u2 + u1 * v2 - v1 * u2 - v0 * u1 - u0 * v2;
+  if (Math.abs(det) < 1e-9) return;
+  const a = (x0 * v1 + v0 * x2 + x1 * v2 - v1 * x2 - v0 * x1 - x0 * v2) / det;
+  const b = (y0 * v1 + v0 * y2 + y1 * v2 - v1 * y2 - v0 * y1 - y0 * v2) / det;
+  const c = (u0 * x1 + x0 * u2 + u1 * x2 - x1 * u2 - x0 * u1 - u0 * x2) / det;
+  const d = (u0 * y1 + y0 * u2 + u1 * y2 - y1 * u2 - y0 * u1 - u0 * y2) / det;
+  const e = (u0 * v1 * x2 + v0 * x1 * u2 + x0 * u1 * v2 - x0 * v1 * u2 - v0 * u1 * x2 - u0 * x1 * v2) / det;
+  const f = (u0 * v1 * y2 + v0 * y1 * u2 + y0 * u1 * v2 - y0 * v1 * u2 - v0 * u1 * y2 - u0 * y1 * v2) / det;
+  // perbesar sedikit segitiga clip untuk menutup celah antar-segitiga
+  const cx = (x0 + x1 + x2) / 3, cy = (y0 + y1 + y2) / 3, g = (x, y) => { const dx = x - cx, dy = y - cy, l = Math.hypot(dx, dy) || 1; return [x + (dx / l) * 0.7, y + (dy / l) * 0.7]; };
+  const q0 = g(x0, y0), q1 = g(x1, y1), q2 = g(x2, y2);
+  ctx.save();
+  ctx.beginPath(); ctx.moveTo(q0[0], q0[1]); ctx.lineTo(q1[0], q1[1]); ctx.lineTo(q2[0], q2[1]); ctx.closePath(); ctx.clip();
+  ctx.transform(a, b, c, d, e, f);
+  ctx.drawImage(img, 0, 0);
+  ctx.restore();
+}
+
+export function createLite3D(canvas) {
+  const ctx = canvas.getContext('2d');
+  const shadowCanvas = document.createElement('canvas');
+  const sctx = shadowCanvas.getContext('2d');
+
+  function render(world, pose, t) {
+    const W = canvas.width, H = canvas.height;
+    const env = world.env;
+    const S = H / 1080; // skala garis relatif 1080p
+    const { f, r, u } = cameraBasis(pose);
+    const F = H / 2 / Math.tan(deg(pose.fov || 45) / 2);
+    const camPos = pose.pos;
+    const toCam = (p) => { const d = v3.sub(p, camPos); return [v3.dot(d, r), v3.dot(d, u), v3.dot(d, f)]; };
+    const proj = (c) => [W / 2 + (c[0] * F) / c[2], H / 2 - (c[1] * F) / c[2]];
+    const sun = env.sun;
+    const lightRGB = hexToRgb(env.lightColor);
+    const fog = env.fog;
+    const fogRGB = fog ? hexToRgb(fog.color) : null;
+
+    const shadeColor = (hex, b, dist) => {
+      const c = hexToRgb(hex);
+      let o = [c[0] * b * lightRGB[0] / 255, c[1] * b * lightRGB[1] / 255, c[2] * b * lightRGB[2] / 255];
+      if (fog && dist != null) {
+        const k = smoothstep(fog.near ?? 10, fog.far ?? 40, dist) * (fog.max ?? 1);
+        o = o.map((v, i) => v + (fogRGB[i] - v) * k);
+      }
+      return rgbStr(o.map((v) => clamp(v, 0, 255)));
+    };
+    const bright = (n) => {
+      const lam = Math.max(0, v3.dot(n, sun));
+      const band = env.toon ? (lam > 0.55 ? 1 : lam > 0.2 ? 0.62 : 0.34) : lam;
+      return env.ambient + (1 - env.ambient) * band;
+    };
+
+    // --- background / sky ---
+    const sky = env.sky;
+    if (typeof sky === 'function') sky(ctx, W, H, t, pose);
+    else {
+      const g = ctx.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, sky.top); g.addColorStop(1, sky.bottom);
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    }
+
+    const items = [];
+    const shadows = [];
+    for (const o of world.objects) {
+      if (!o.visible || o.type === 'group') continue;
+      let par = o.parent, hidden = false;
+      while (par) { if (par.visible === false) hidden = true; par = par.parent; }
+      if (hidden) continue;
+
+      if (o.type === 'mesh') {
+        const wv = o.mesh.verts.map((p) => toWorld(p, o));
+        const cv = wv.map(toCam);
+        if (o.castShadow && env.shadow > 0) {
+          const y0 = o.shadowY ?? 0;
+          const pts = wv.filter((p) => p[1] >= y0 - 0.01).map((p) => { const k = (p[1] - y0) / Math.max(0.15, sun[1]); return [p[0] - sun[0] * k, p[2] - sun[2] * k]; });
+          if (pts.length >= 3) shadows.push(convexHull2(pts).map(([x, z]) => [x, y0 + 0.005, z]));
+        }
+        o.mesh.faces.forEach((face, fi) => {
+          const wp = face.idx.map((i) => wv[i]);
+          let n = newell(wp);
+          const center = v3.mul(wp.reduce((a, b) => v3.add(a, b), [0, 0, 0]), 1 / wp.length);
+          const toEye = v3.sub(camPos, center);
+          if (v3.dot(n, toEye) < 0) { if (!o.doubleSided) return; n = v3.mul(n, -1); }
+          let poly = face.idx.map((i) => ({ c: cv[i], uv: o.mesh.uv ? o.mesh.uv[i] : null, w: wv[i] }));
+          poly = clipNear(poly);
+          if (poly.length < 3) return;
+          const z = poly.reduce((a, p) => a + p.c[2], 0) / poly.length;
+          let col = face.color || (face.cap === 'top' && o.params.capColor) || o.color;
+          if (typeof col === 'function') col = col(t, o, face, fi);
+          const b = o.emissive || o.flat ? 1 : bright(n);
+          items.push({ kind: 'face', layer: o.layer, key: z + (o.depthBias || 0), o, poly, col, b, dist: v3.len(toEye), decal: o.decal, smooth: o.smooth });
+        });
+      } else if (o.type === 'character') {
+        const s = o._state; if (!s) continue;
+        const pos = o.parent ? toWorld([0, 0, 0], { ...o, rot: [0, 0, 0], scale: 1 }) : s.pos;
+        const h = o.ch.height * (s.scale || 1);
+        const cMid = toCam(v3.add(pos, [0, h * 0.5, 0]));
+        if (cMid[2] < NEAR * 2) continue;
+        if (o.castShadow && env.shadow > 0) {
+          const rad = h * 0.2, sh = [];
+          for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; sh.push([pos[0] + Math.cos(a) * rad - sun[0] * 0.15, pos[1] + 0.006, pos[2] + Math.sin(a) * rad * 0.7 - sun[2] * 0.15]); }
+          shadows.push(sh);
+        }
+        items.push({ kind: 'char', layer: o.layer, key: cMid[2] + (o.depthBias || 0), o, s, pos, h, dist: v3.len(v3.sub(pos, camPos)) });
+      } else if (o.type === 'sprite') {
+        const pos = toWorld([0, 0, 0], { ...o, rot: [0, 0, 0], scale: 1 });
+        const c = toCam(v3.add(pos, [0, o.anchor === 'bottom' ? o.size[1] / 2 : 0, 0]));
+        if (c[2] < NEAR * 2) continue;
+        items.push({ kind: 'sprite', layer: o.layer, key: c[2] + (o.depthBias || 0), o, pos, dist: v3.len(v3.sub(pos, camPos)) });
+      } else if (o.type === 'light') {
+        const pos = toWorld([0, 0, 0], { ...o, rot: [0, 0, 0], scale: 1 });
+        const c = toCam(pos);
+        if (c[2] < NEAR) continue;
+        items.push({ kind: 'light', layer: 3, key: c[2], o, c });
+      } else if (o.type === 'particles') {
+        const c = toCam(o.origin);
+        items.push({ kind: 'particles', layer: o.layer, key: c[2], o });
+      }
+    }
+
+    // decal: digambar tepat setelah induknya
+    const parentKey = new Map();
+    for (const it of items) if (it.kind === 'face' && !it.decal) { const k = parentKey.get(it.o); if (k === undefined || it.key < k) parentKey.set(it.o, it.key); }
+    for (const it of items) if (it.decal && it.o.parent && parentKey.has(it.o.parent)) { it.key = parentKey.get(it.o.parent) - 1e-4 - (it.o.decalOrder || 0) * 1e-5; it.layer = it.o.parent.layer; }
+
+    items.sort((a, b) => a.layer - b.layer || b.key - a.key);
+
+    const olw = (z) => env.outlineW * S * clamp(3 / Math.max(0.3, z), 0.45, 2.2);
+    let shadowsDrawn = false;
+    const drawShadows = () => {
+      shadowsDrawn = true;
+      if (!shadows.length) return;
+      if (shadowCanvas.width !== W || shadowCanvas.height !== H) { shadowCanvas.width = W; shadowCanvas.height = H; }
+      sctx.clearRect(0, 0, W, H);
+      sctx.fillStyle = '#000';
+      for (const sp of shadows) {
+        let poly = clipNear(sp.map((p) => ({ c: toCam(p), w: p })));
+        if (poly.length < 3) continue;
+        sctx.beginPath(); poly.forEach((p, i) => { const q = proj(p.c); i ? sctx.lineTo(q[0], q[1]) : sctx.moveTo(q[0], q[1]); }); sctx.closePath(); sctx.fill();
+      }
+      ctx.save(); ctx.globalAlpha = env.shadow; ctx.drawImage(shadowCanvas, 0, 0); ctx.restore();
+    };
+
+    for (const it of items) {
+      if (!shadowsDrawn && it.layer >= 1) drawShadows();
+      if (it.kind === 'face') drawFace(it);
+      else if (it.kind === 'char') drawChar(it);
+      else if (it.kind === 'sprite') drawSprite(it);
+      else if (it.kind === 'light') drawLight(it);
+      else if (it.kind === 'particles') drawParticles(it);
+    }
+    if (!shadowsDrawn) drawShadows();
+
+    function drawFace(it) {
+      const pts = it.poly.map((p) => proj(p.c));
+      const o = it.o;
+      ctx.globalAlpha = o.opacity ?? 1;
+      if (o.texture && it.poly[0].uv) {
+        const tex = getTex(o, t);
+        const tw = tex.width, th = tex.height;
+        for (let i = 1; i < pts.length - 1; i++) {
+          drawTexTri(ctx, tex, pts[0], pts[i], pts[i + 1], [it.poly[0].uv[0] * tw, it.poly[0].uv[1] * th], [it.poly[i].uv[0] * tw, it.poly[i].uv[1] * th], [it.poly[i + 1].uv[0] * tw, it.poly[i + 1].uv[1] * th]);
+        }
+        if (it.b < 0.999) { ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); ctx.closePath(); ctx.fillStyle = `rgba(0,0,0,${(1 - it.b) * 0.9})`; ctx.fill(); }
+      } else {
+        ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); ctx.closePath();
+        const fill = shadeColor(it.col, it.b, it.dist);
+        ctx.fillStyle = fill; ctx.fill();
+        ctx.lineJoin = 'round';
+        if (o.outline && !it.smooth) { ctx.strokeStyle = typeof o.outline === 'string' ? o.outline : env.outline; ctx.lineWidth = olw(it.key); ctx.stroke(); }
+        else { ctx.strokeStyle = fill; ctx.lineWidth = 1.2; ctx.stroke(); } // tutup celah antialias
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    function getTex(o, t) {
+      if (!o._tex) { o._tex = document.createElement('canvas'); const [w, h] = o.params.size || [1, 1]; const ar = (o.shape === 'wall' ? Math.hypot(o.params.to[0] - o.params.from[0], o.params.to[1] - o.params.from[1]) / (o.params.h ?? 2.8) : w / h); o._tex.width = Math.round(o.texRes * Math.min(2, Math.max(0.5, ar))); o._tex.height = Math.round(o.texRes * Math.min(2, Math.max(0.5, 1 / ar))); o._texDrawn = false; }
+      if (!o._texDrawn || !o.texStatic) {
+        const c = o._tex.getContext('2d');
+        c.clearRect(0, 0, o._tex.width, o._tex.height);
+        o.texture(c, t, o, o._tex.width, o._tex.height);
+        o._texDrawn = true;
+      }
+      return o._tex;
+    }
+
+    function screenUp(pos, h) {
+      const a = toCam(pos), b = toCam(v3.add(pos, [0, h, 0]));
+      if (a[2] < NEAR || b[2] < NEAR) return null;
+      const pa = proj(a), pb = proj(b);
+      return { foot: pa, head: pb, ang: Math.atan2(pb[0] - pa[0], -(pb[1] - pa[1])), z: a[2] };
+    }
+
+    function drawChar(it) {
+      const { s, pos, h, o } = it;
+      const su = screenUp(pos, h); if (!su) return;
+      const sizePx = (h * F) / su.z;
+      // arah hadap relatif kamera
+      const yaw = deg(s.yaw || 0);
+      const fw = [Math.sin(yaw), 0, Math.cos(yaw)];
+      const front = -v3.dot(fw, f), side = v3.dot(fw, r);
+      const view = front < -0.3 ? 'back' : 'front';
+      const flip = side < 0;
+      const turn = clamp(Math.abs(side) * 1.1, 0, 1);
+      ctx.save();
+      ctx.translate(su.foot[0], su.foot[1]);
+      ctx.rotate(su.ang);
+      if (fog) ctx.globalAlpha = 1;
+      const joints = drawStickman(ctx, 0, 0, sizePx, { ...s, turn: view === 'back' ? turn * 0.5 : turn, flip, view });
+      if (o.ch.extra) o.ch.extra(ctx, joints, s.t, sizePx);
+      ctx.restore();
+      o._screen = { foot: su.foot, size: sizePx, joints };
+    }
+
+    function drawSprite(it) {
+      const o = it.o;
+      const su = screenUp(it.pos, 1); if (!su) return;
+      const scale = F / su.z;
+      ctx.save();
+      ctx.globalAlpha = o.opacity ?? 1;
+      ctx.translate(su.foot[0], su.foot[1]);
+      ctx.rotate(su.ang);
+      ctx.scale(scale, scale);
+      if (o.anchor === 'center') ctx.translate(0, 0);
+      o.draw(ctx, t, o);
+      ctx.restore();
+    }
+
+    function drawLight(it) {
+      const o = it.o, q = proj(it.c), rad = (o.radius * F) / it.c[2];
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      const g = ctx.createRadialGradient(q[0], q[1], 0, q[0], q[1], rad);
+      const c = hexToRgb(o.color);
+      g.addColorStop(0, rgbStr(c, 0.55 * o.intensity)); g.addColorStop(0.35, rgbStr(c, 0.22 * o.intensity)); g.addColorStop(1, rgbStr(c, 0));
+      ctx.fillStyle = g; ctx.fillRect(q[0] - rad, q[1] - rad, rad * 2, rad * 2);
+      ctx.restore();
+    }
+
+    function drawParticles(it) {
+      const o = it.o, c = hexToRgb(o.color);
+      for (let i = 0; i < o.count; i++) {
+        const h1 = Math.sin(i * 12.9898 + o.seed * 78.233) * 43758.5453, r1 = h1 - Math.floor(h1);
+        const h2 = Math.sin(i * 39.3468 + o.seed * 11.135) * 24634.6345, r2 = h2 - Math.floor(h2);
+        const h3 = Math.sin(i * 73.156 + o.seed * 52.235) * 12345.6789, r3 = h3 - Math.floor(h3);
+        let age = t - o.start;
+        if (age < 0) continue;
+        let ph = age / o.life + r1;
+        if (!o.loop && ph >= 1 + r1) continue;
+        ph = ph % 1; age = ph * o.life;
+        const p0 = [o.origin[0] + (r2 - 0.5) * o.spread[0], o.origin[1] + (r3 - 0.5) * o.spread[1], o.origin[2] + (r1 - 0.5) * o.spread[2]];
+        const v = [o.velocity[0] * (0.6 + r3 * 0.8), o.velocity[1] * (0.6 + r2 * 0.8), o.velocity[2] * (0.6 + r1 * 0.8)];
+        const p = [p0[0] + v[0] * age, p0[1] + v[1] * age + 0.5 * o.gravity * age * age, p0[2] + v[2] * age];
+        const cc = toCam(p); if (cc[2] < NEAR) continue;
+        const q = proj(cc), sz = Math.max(1, (o.size * F) / cc[2]);
+        const a = o.opacity * (o.fade ? Math.sin(ph * Math.PI) : 1);
+        ctx.fillStyle = rgbStr(c, a); ctx.strokeStyle = rgbStr(c, a);
+        if (o.kind === 'streak') {
+          const p2 = v3.sub(p, v3.mul(v3.add(v, [0, o.gravity * age, 0]), 0.04)), c2 = toCam(p2);
+          if (c2[2] < NEAR) continue; const q2 = proj(c2);
+          ctx.lineWidth = sz; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(q[0], q[1]); ctx.lineTo(q2[0], q2[1]); ctx.stroke();
+        } else { ctx.beginPath(); ctx.arc(q[0], q[1], sz, 0, Math.PI * 2); ctx.fill(); }
+      }
+    }
+
+    return { F, toCam, proj };
+  }
+  return { render, ctx, canvas, kind: 'lite' };
+}

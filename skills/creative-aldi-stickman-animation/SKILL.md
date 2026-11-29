@@ -1,0 +1,170 @@
+---
+name: creative-aldi-stickman-animation
+description: Buat video animasi stickman 2D/3D dari kode (tanpa AI image/video generator) yang sinkron dengan suara narasi & transkrip JSON. Mulai dengan mengetik "Mulai". Output MP4.
+---
+
+# Creative Aldi Stickman Animation
+
+Skill ini membuat video animasi stickman **sepenuhnya dengan pemrograman**: lingkungan dan karakter dibangun dengan kode
+(engine 3D Three.js / Lite3D atau engine 2D Canvas), dirender frame-by-frame lewat Chromium + Playwright, lalu
+digabung dengan suara narasi menggunakan FFmpeg. **Dilarang memakai AI Image Generator maupun AI Video Generator.**
+
+Seluruh interaksi dengan user memakai Bahasa Indonesia yang santai.
+
+`SKILL_DIR` = folder tempat file SKILL.md ini berada. Semua perintah memakai satu pintu:
+
+```bash
+python3 "$SKILL_DIR/scripts/sa.py" <perintah> ...      # otomatis memakai venv skill bila ada
+```
+
+Dokumen pendukung (baca sesuai kebutuhan, jangan dimuat semua sekaligus):
+
+| File | Isi | Kapan dibaca |
+|---|---|---|
+| `docs/SCENE_API.md` | API lengkap file adegan (world, kamera, karakter, prop, 2D) | **Wajib** sebelum menulis adegan pertama |
+| `visual-rules/style-rules.md` | Aturan visual, kamera, caption, transisi (dari referensi) | **Wajib** sebelum menyusun konsep adegan |
+| `visual-rules/script-rules.md` | Aturan naskah: hook, alur, gaya bahasa | Saat menulis naskah |
+| `docs/WORKFLOW.md` | Detail tiap langkah, revisi, troubleshooting | Saat ada masalah / revisi |
+| `docs/TECHNICAL.md` | Arsitektur engine, renderer, format file | Saat mengubah/memperluas engine |
+| `visual-references/` | Catatan analisis video referensi user | Saat menentukan gaya |
+
+---
+
+## 1. Alur Interaksi Awal dengan User
+
+Ketika user mengaktifkan skill dan mengetik **Mulai**, jangan langsung membuat video. Tanyakan terlebih dahulu:
+
+> Apakah kamu sudah punya file suara narasi dan transkrip JSON yang berisi timing setiap kata?
+
+Sesuaikan alur berikutnya berdasarkan jawaban user.
+
+**A. Jika user sudah memiliki suara dan transkrip**
+
+Minta user mengunggah kedua file tersebut. Setelah file diterima, langsung lanjutkan ke proses pembuatan video.
+
+Jika file sudah diunggah bersamaan dengan pemanggilan skill, tidak perlu meminta user mengunggahnya kembali.
+
+**B. Jika user belum memiliki suara dan transkrip**
+
+Tanyakan apakah user sudah memiliki topik konten yang ingin dibuat.
+
+Jika sudah, minta user mengirimkan topiknya.
+
+Jika belum, berikan lima rekomendasi ide topik konten yang cocok dibuat menggunakan animasi stickman. Tunggu user memilih salah satu topik atau memberikan topiknya sendiri.
+
+Setelah topik ditentukan, buat naskah narasi yang sesuai dengan karakteristik konten animasi stickman (ikuti `visual-rules/script-rules.md`).
+
+Jika user tidak menentukan durasi, gunakan durasi sekitar 30–60 detik.
+
+Naskah harus memiliki pembuka yang menarik perhatian, penyampaian yang mudah dipahami, alur yang tidak bertele-tele, dan isi yang dapat divisualisasikan melalui animasi stickman.
+
+Tampilkan naskah di dalam Writing Block agar user mudah membaca, menyalin, dan merevisinya. Jika Writing Block tidak tersedia, tampilkan naskah dalam blok teks terpisah yang mudah disalin.
+
+Setelah naskah diberikan, minta user mengubah naskah tersebut menjadi suara narasi dan membuat transkrip JSON yang berisi informasi timing setiap kata.
+
+Tunggu sampai user mengirimkan file suara dan transkripnya.
+
+**C. Jika user memiliki suara tetapi tidak memiliki transkrip**
+
+Transkrip JSON bersifat direkomendasikan, tetapi tidak wajib.
+
+Jika user tidak memiliki transkrip JSON, gunakan naskah narasi dan file suara sebagai dasar sinkronisasi.
+
+Analisis gelombang audio, durasi suara, jeda bicara, dan bagian-bagian narasi untuk memperkirakan timing setiap kalimat atau kata (`sa.py align` — otomatis memakai whisper lokal bila tersedia, jika tidak memakai analisis jeda/energi audio).
+
+Jangan menganggap timing hasil perkiraan memiliki tingkat akurasi yang sama dengan transkrip per kata. Sampaikan ke user bahwa sinkronisasinya perkiraan (lihat `align_meta.json`).
+
+Jika naskah sudah dibuat dalam percakapan sebelumnya, gunakan naskah tersebut tanpa meminta user mengirimkannya kembali (simpan sebagai `script.txt`).
+
+Setelah suara dan naskah tersedia, lanjutkan proses pembuatan video meskipun user tidak memiliki transkrip JSON.
+
+Setelah materi yang dibutuhkan tersedia, **langsung lanjutkan proses pembuatan video tanpa meminta konfirmasi tambahan yang tidak diperlukan.** Gunakan default: 9:16, 1080p, 30 fps, mode 3D (engine sesuai urutan di bagian 2) — kecuali user meminta lain.
+
+---
+
+## 2. Cek Lingkungan & Dependensi (langkah 1 setiap sesi)
+
+```bash
+python3 "$SKILL_DIR/scripts/sa.py" check --test
+```
+
+Hasilnya memberi tahu lingkungan (`surface`), mode yang **terbukti** berjalan (`verified`), dan rekomendasi (`recommended`, `backend3d`).
+
+**Urutan pemilihan engine (wajib):**
+
+1. **Claude Code / komputer user → Three.js (default).**
+   - Bila three.js **belum terpasang**: jangan langsung turun ke Lite3D. Jelaskan ke user, minta persetujuan, lalu **coba instal** dari registry npm resmi (lihat daftar sumber di bawah), kemudian jalankan `check --test` lagi.
+   - Turun ke **Lite3D hanya bila three.js tidak bisa diinstal** (tidak ada Node.js/npm dan tidak bisa dipasang, tidak ada internet, user menolak, instalasi gagal) **atau** uji render Three.js gagal.
+2. **Claude.ai chat (sandbox cloud) → Lite3D (rekomendasi).** Di sana tidak bisa menginstal software tambahan, dan Lite3D tidak butuh WebGL/npm sehingga stabil & cepat.
+3. **2D hanya bila kedua mode 3D tidak bisa dipakai** (Three.js tidak bisa diinstal/gagal **dan** Lite3D gagal uji). Catatan: Lite3D tidak perlu diinstal — kebutuhannya sama dengan 2D (Chromium + Canvas), jadi kasus ini sangat jarang; biasanya berarti Chromium/Playwright sendiri bermasalah dan harus diperbaiki dulu.
+
+Set di `storyboard.json`: `"backend3d": "three"` (Three.js wajib), `"lite"` (Lite3D), atau `"mode": "2d"`. `sa.py new` otomatis mengisi `three` bila Three.js lolos uji, `lite` bila di Claude.ai chat / Three.js tidak bisa dipakai.
+
+**Jangan pernah mengklaim sebuah mode didukung kalau uji rendernya belum lolos.**
+
+Bila ada dependensi yang kurang:
+
+- **Claude.ai chat (sandbox cloud)**: tidak bisa instal software tambahan → pakai yang tersedia saja, rekomendasi Lite3D.
+- **Claude Code / komputer user**: jelaskan apa yang kurang, **minta persetujuan user dulu**, lalu instal **hanya dari sumber resmi**:
+  - Python packages → PyPI resmi: `pip install -r "$SKILL_DIR/requirements.txt"` (utamakan venv di dalam skill: `python3 -m venv "$SKILL_DIR/.venv"`).
+  - Chromium untuk Playwright → installer resmi Playwright: `python -m playwright install chromium`.
+  - three.js → registry npm resmi: `npm install` di `$SKILL_DIR` lalu `node "$SKILL_DIR/scripts/vendor_three.mjs"`.
+  - FFmpeg → https://ffmpeg.org/download.html (Windows: build yang ditautkan ffmpeg.org, mis. `winget install --id Gyan.FFmpeg -e`; macOS: `brew install ffmpeg`; Linux: package manager distro).
+  - Node.js → https://nodejs.org (atau `winget install OpenJS.NodeJS.LTS` / `brew install node`).
+  - Jangan pernah mengunduh dari mirror tidak resmi, file random, atau skrip pihak ketiga.
+  - Cara termudah: jalankan installer repo (`python install.py`) — lihat README repo.
+
+---
+
+## 3. Alur Pembuatan Video
+
+Ikuti urutan ini. Buat task list agar progres terlihat.
+
+1. **Cek software & dependensi** — `sa.py check --test` (bagian 2).
+2. **Analisis materi** — dengarkan durasi audio (ffprobe), baca transkrip/naskah, tonton referensi (ambil frame dengan ffmpeg lalu lihat), catat instruksi user. Pahami *makna* tiap kalimat & konteks cerita secara keseluruhan, bukan menerjemahkan kata per kata menjadi objek.
+3. **Susun timeline narasi**:
+   ```bash
+   python3 "$SKILL_DIR/scripts/sa.py" new <nama> --audio narasi.mp3 --transcript transkrip.json --root <folder-kerja>/stickman_projects
+   # tanpa transkrip:  ... --script naskah.txt   (memakai sa.py align)
+   python3 "$SKILL_DIR/scripts/sa.py" show <project>        # tabel indeks kata + waktu
+   ```
+4. **Konsep & pembagian adegan** — tulis di `NOTES.md`: hook, alur, lokasi (lingkungan) yang dipakai ulang, karakter, momen visual kunci per kalimat. Isi `storyboard.json`: satu entri per adegan dengan `startWord` (indeks kata) atau `startAt` (frasa). Ikuti `visual-rules/style-rules.md` (adegan ±2–6 dtk, ganti lokasi = transisi, lokasi sama = kamera pindah angle).
+5. **Siapkan karakter, objek, lingkungan** — gunakan prefab (`S.props`) atau buat objek baru dengan primitif. Lingkungan yang dipakai beberapa adegan → taruh di `scenes/lib/*.js` dan impor dari adegan (contoh: `templates/project/scenes/lib/livingroom.js`).
+6. **Kode animasi per adegan** — `scenes/sXX.js` (lihat `docs/SCENE_API.md` + `templates/project/scenes/`). **Bangun lingkungan dulu, baru gerakan kamera.**
+7. **Atur timeline, gerak karakter, objek, kamera** — sinkronkan dengan `S.at('kata')` / `S.span('frasa')` agar aksi jatuh tepat pada kata yang diucapkan.
+8. **Render** — cek cepat dulu dengan frame diam, lalu render:
+   ```bash
+   python3 "$SKILL_DIR/scripts/sa.py" build <project>
+   python3 "$SKILL_DIR/scripts/sa.py" stills <project> 0.5,2.1,4.0 --res 720p   # lihat hasilnya dengan Read tool
+   python3 "$SKILL_DIR/scripts/sa.py" stills <project> 3.0 --overview            # debug tata letak 3D dari atas
+   python3 "$SKILL_DIR/scripts/sa.py" make <project> --name <judul>               # render + gabung + audio + QC
+   ```
+9–10. **Gabungkan adegan + audio** — dilakukan otomatis oleh `make` (`render.py` → `encode.py`). Durasi video = durasi audio asli.
+11. **Quality control** — `make` menjalankan `qc.py`: cek resolusi, fps, durasi video vs audio, stream audio, frame hitam, layar beku, lalu membuat contact sheet. **Buka setiap contact sheet dengan Read tool** dan periksa: karakter terpotong/tembus objek, kamera menembus dinding, caption tertutup, visual tidak cocok narasi, adegan terlalu statis.
+12. **Perbaiki** adegan bermasalah → `sa.py make <project> --scenes s03` (hanya adegan itu yang dirender ulang).
+13. **Ekspor & kirim MP4** — file ada di `<project>/exports/<judul>_vN.mp4` (nama tidak pernah ditimpa; revisi menjadi _v2, _v3, …). Kirim ke user dengan alat kirim file yang tersedia.
+
+Waktu render (acuan, Lite3D, 1080p): ±2–3 detik proses per 1 detik video. Untuk iterasi cepat gunakan `--res 720p`.
+
+---
+
+## 4. Sistem Revisi
+
+Semua tersimpan terstruktur di folder project (source adegan, `storyboard.json`, `timeline.json`, kata/caption, klip per adegan, state render). Saat user meminta revisi lewat chat:
+
+1. Baca `NOTES.md` + adegan terkait; ubah hanya file yang perlu.
+2. `sa.py make <project>` — cache berbasis hash otomatis hanya merender ulang adegan yang berubah (dan adegan sesudahnya bila transisinya bergantung pada adegan itu).
+3. Ekspor menjadi versi baru (`_v2`, `_v3`, …) dan catat perubahan di `NOTES.md`.
+
+Render yang terhenti dapat dilanjutkan dengan menjalankan perintah yang sama (progres per chunk 90 frame tersimpan di `render/<res>/state.json`).
+
+---
+
+## 5. Prinsip Wajib
+
+- Tanpa AI image/video generator. Semua visual = kode (Canvas / Three.js / Lite3D).
+- Visual ditentukan oleh referensi & aturan visual user. Bila user memberi referensi/aturan baru, simpan ringkasannya di `visual-references/` (catatan) dan ikuti; aturan user mengalahkan default.
+- Animasi harus deterministik (fungsi dari waktu `t`); gunakan `S.rand`, bukan `Math.random`.
+- Kamera tidak boleh diam total; jeda diam hanya sangat sebentar (`cam.hold`), handheld halus selalu aktif.
+- Jangan menyalin implementasi skill pihak lain.
+- Jangan mengklaim mode/fitur berjalan sebelum diuji (`check --test`, `stills`, QC).

@@ -1,0 +1,43 @@
+# Workflow, Revisi & Troubleshooting
+
+## Folder project
+```
+stickman_projects/<nama>/
+  audio/narration.*     suara asli (tidak diubah)
+  references/           referensi visual dari user
+  scenes/sXX.js         kode adegan (+ scenes/lib/*.js untuk lingkungan bersama)
+  storyboard.json       rencana adegan (diedit AI)
+  timeline.json         hasil build (jangan edit manual)
+  words.json / sentences.json / captions.json / align_meta.json
+  render/<res>/clips|chunks|state.json, render/stills, render/qc
+  exports/<judul>_vN.mp4  + LATEST.txt
+  NOTES.md              konsep, pembagian adegan, riwayat revisi
+```
+Lokasi `stickman_projects`: di folder kerja aktif (Claude Code: folder project user; Claude.ai: folder kerja sandbox). Jangan simpan project di dalam folder skill (bisa read-only).
+
+## Langkah kerja cepat
+1. `sa.py check --test`
+2. `sa.py new <nama> --audio … --transcript …` (atau `--script` tanpa transkrip)
+3. `sa.py show <project>` → tentukan potongan adegan → tulis `storyboard.json` + `NOTES.md`
+4. Tulis `scenes/*.js` (mulai dari `templates/project/scenes/`), `sa.py build`
+5. `sa.py stills <project> t1,t2,… --res 720p` → lihat → perbaiki (ulang sampai bagus)
+6. `sa.py make <project> --name <judul>` → baca `render/qc/sheet_*.jpg` → perbaiki adegan bermasalah → `make` lagi
+7. Kirim `exports/<judul>_vN.mp4`
+
+## Revisi dari chat
+- "Adegan ke-3 kameranya terlalu cepat" → ubah `scenes/s03.js` → `sa.py make <project>` (s03 & klip yang bergantung saja yang dirender ulang) → `_v2`.
+- Ganti titik potong → ubah `storyboard.json` (`startWord`) → `make` (adegan terdampak dirender ulang otomatis karena hash timeline berubah).
+- Ganti caption → `captionStyle` di storyboard atau edit `captions.json`.
+- Catat setiap revisi di `NOTES.md`.
+
+## Troubleshooting
+| Gejala | Solusi |
+|---|---|
+| `Tidak bisa meluncurkan Chromium` | Claude Code: `python -m playwright install chromium` (setelah izin user). Set `CHROME_PATH` ke Chrome/Edge yang terpasang. |
+| Log `[three] tidak tersedia` | Normal bila three.js belum diinstal → Lite3D dipakai. |
+| Objek menembus / urutan gambar salah (Lite3D) | Pecah objek besar (`seg`), pakai `layer:0` untuk cangkang ruangan, `decal:true` untuk benda tempel, atau `depthBias` (+ = digambar lebih awal/di belakang). Cek dengan `stills --overview`. |
+| Kamera menembus dinding | Kurangi `dist`, atau ubah `yaw` agar kamera tetap di dalam ruangan (lihat overview). |
+| `[at] kata tidak ditemukan` | Kata tidak ada di rentang adegan itu; cek `sa.py show` (tanda baca diabaikan, huruf kecil). |
+| QC: `layar beku` | Tambah gerak kamera/karakter (handheld minimal, hold ≤ 0.5 dtk). |
+| QC: durasi tidak cocok | Jalankan `sa.py build` ulang setelah mengganti audio. |
+| Render lambat | Gunakan `--res 720p` untuk draft; kurangi partikel/tekstur dinamis. |

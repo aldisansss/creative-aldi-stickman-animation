@@ -1,0 +1,81 @@
+# Creative Aldi Stickman Animation
+
+Skill Claude untuk membuat **video animasi stickman dengan pemrograman** — tanpa AI Image Generator maupun AI Video Generator.
+Lingkungan 3D & karakter dibangun dengan kode, kamera bergerak sinematik di dalam set, semuanya tersinkron dengan
+suara narasi dan transkrip per kata, lalu dirender frame-by-frame menjadi MP4.
+
+> **Untuk AI / Claude:** bila user meminta menginstal skill dari repo ini, ikuti **[INSTALL_FOR_AI.md](INSTALL_FOR_AI.md)**.
+
+## Cara instal paling mudah
+Kirim link repo ini ke Claude Code lalu tulis:
+
+```
+Instal skill dari https://github.com/<username>/creative-aldi-stickman-animation
+```
+
+Claude akan menjelaskan apa yang diinstal (hanya dari sumber resmi), meminta persetujuanmu, lalu menjalankan installer,
+memasang skill, menjalankan self-test, dan membuat file zip untuk Claude.ai.
+
+### Manual
+```bash
+git clone https://github.com/<username>/creative-aldi-stickman-animation
+cd creative-aldi-stickman-animation
+python install.py            # Windows: py install.py
+```
+Prasyarat: Python 3.9+, FFmpeg ([ffmpeg.org](https://ffmpeg.org/download.html)), Node.js opsional untuk Three.js ([nodejs.org](https://nodejs.org)).
+Tambahkan `--system-deps` agar installer memasang FFmpeg/Node.js lewat winget / Homebrew / apt.
+
+### Claude.ai (chat)
+Upload `creative-aldi-stickman-animation.zip` (dari halaman **Releases** atau `dist/` hasil installer) di
+**Customize → Skills → + → Create skill → Upload a skill**. Pastikan *Code execution and file creation* aktif.
+
+## Cara pakai
+Ketik **Mulai**. Claude akan menanyakan apakah kamu sudah punya file suara narasi + transkrip JSON (timing per kata),
+membantu membuat naskah bila belum, lalu membuat video dan mengirim MP4-nya.
+
+## Pemilihan engine
+1. **Claude Code / komputer → Three.js (default).** Bila belum terpasang, Claude meminta izin lalu menginstalnya dari npm resmi.
+   Lite3D dipakai hanya bila three.js **tidak bisa diinstal** (tanpa Node.js/internet, ditolak, gagal) atau uji rendernya gagal.
+2. **Claude.ai chat → Lite3D (rekomendasi)** — tidak bisa instal software tambahan, Lite3D tidak butuh WebGL/npm.
+3. **2D** hanya bila kedua mode 3D tidak bisa dipakai.
+
+## Fitur fondasi
+- **Engine 3D** dengan dua backend berbagi API yang sama: **Three.js** (WebGL) dan **Lite3D** (renderer 3D Canvas bawaan, tanpa dependensi).
+- **Engine 2D** Canvas dengan layer parallax.
+- Karakter stickman ber-rig (pose, blending, ekspresi, bicara, atribut), prefab lingkungan & objek, partikel, cahaya, bayangan.
+- Kamera shot orbit (A → B → hold → zoom → C), handheld halus, shake; transisi whip / zoom / iris / dissolve / dll.
+- Timeline berbasis waktu + sinkronisasi transkrip per kata (`S.at('kata')`), atau perkiraan dari audio + naskah bila tanpa transkrip.
+- Caption 1–2 kata gaya referensi. Rasio 9:16, 16:9, 1:1 · 720p/1080p · fps bebas.
+- Render frame-by-frame (Chromium + Playwright) per adegan, cache, render ulang selektif, resume.
+- QC otomatis (FFprobe, frame hitam/beku, contact sheet) dan ekspor berversi `_v1, _v2, …`.
+
+## Status pengujian (saat dibuat)
+| Komponen | Status |
+|---|---|
+| Engine 2D, 3D Lite3D, kamera, transisi, caption | ✅ diuji (render nyata 1080p + QC) |
+| Sinkron transkrip per kata | ✅ diuji |
+| Sinkron tanpa transkrip (analisis jeda audio) | ✅ diuji — perkiraan, median meleset ±0.25 dtk |
+| Rasio 9:16 / 16:9 / 1:1, 720p/1080p | ✅ diuji |
+| Cache, render ulang per adegan, resume | ✅ diuji |
+| Backend Three.js | ⏳ ditulis lengkap; diverifikasi otomatis oleh `selftest --three` di installer & GitHub Actions |
+
+## Struktur repo
+```
+install.py                 installer (Claude Code / lokal)
+build_skill_zip.py         membuat zip untuk upload Claude.ai
+INSTALL_FOR_AI.md          instruksi instalasi untuk AI
+.github/workflows/         CI: instal dependensi resmi, self-test (termasuk Three.js), build zip, lampirkan ke Release
+skills/creative-aldi-stickman-animation/
+  SKILL.md                 instruksi utama skill
+  engine/                  core, 2d, 3d (world, lite3d, three3d), character, camera, caption, objects, runtime, player.html
+  scripts/                 sa.py (pintu utama), check_env, timeline, audio_align, render, encode, qc, make_video, new_project
+  docs/                    SCENE_API, TECHNICAL, WORKFLOW
+  visual-rules/            aturan visual & naskah
+  visual-references/       catatan analisis referensi
+  templates/               contoh adegan + demo project 4 adegan
+  tests/selftest.py        uji fondasi teknis
+  assets/fonts/            Poppins Bold (SIL OFL 1.1)
+```
+
+## Pihak ketiga
+three.js (MIT, diunduh dari npm saat instal) · Poppins (SIL Open Font License 1.1) · Playwright, Pillow, NumPy (PyPI) · FFmpeg.

@@ -1,0 +1,76 @@
+// Character controller: jadwal pose, ekspresi, bicara, posisi & arah hadap berbasis waktu.
+// Dipakai sama persis oleh engine 2D dan 3D.
+import { POSES, proceduralPose, blendPose, DEFAULT_STYLE } from './stickman.js';
+import { track } from '../core/keyframes.js';
+import { clamp } from '../core/math.js';
+import { getEase } from '../core/easing.js';
+
+let _seed = 1;
+
+export function createCharacter(opts = {}) {
+  const ch = {
+    kind: 'character',
+    id: opts.id || `char${_seed}`,
+    seed: opts.seed ?? _seed++,
+    style: { ...DEFAULT_STYLE, ...(opts.style || {}) },
+    height: opts.height ?? 1.7,          // tinggi dunia (meter) untuk 3D, px untuk 2D
+    actions: [{ t: -1e9, pose: opts.pose || 'idle', blend: 0, speed: opts.speed || 1 }],
+    faces: [{ t: -1e9, eyes: 'normal', mouth: 'flat', ...(opts.expr || {}) }],
+    talkRanges: [],
+    posTrack: null, yawTrack: null, scaleTrack: null, visTrack: null,
+    pos: opts.pos || [0, 0, 0],
+    yaw: opts.yaw ?? 0,                  // derajat; 0 = menghadap +Z (ke kamera default)
+    hold: opts.hold || null,
+    shadow: opts.shadow !== false,
+    visible: opts.visible ?? true,
+    extra: opts.extra || null,           // callback(ctx, joints, t) gambar tambahan
+  };
+
+  /** Jadwal pose: [{t, pose:'walk', blend:0.25, speed:1.6}] */
+  ch.act = (list) => { ch.actions.push(...list.map((a) => ({ blend: 0.25, speed: 1, ...a }))); ch.actions.sort((a, b) => a.t - b.t); return ch; };
+  /** Jadwal ekspresi: [{t, eyes, mouth, brows, look:[x,y]}] — key yang tidak disebut diwarisi. */
+  ch.face = (list) => { ch.faces.push(...list); ch.faces.sort((a, b) => a.t - b.t); return ch; };
+  /** Rentang bicara: [[t0,t1], ...] → mulut bergerak otomatis. */
+  ch.talk = (ranges) => { ch.talkRanges.push(...ranges); return ch; };
+  /** Posisi: keys [{t, v:[x,y,z], ease}] */
+  ch.move = (keys) => { ch.posTrack = track([{ t: -1e9, v: ch.pos }, ...keys].sort((a, b) => a.t - b.t)); return ch; };
+  /** Arah hadap (derajat): keys [{t, v:90}] */
+  ch.turn = (keys) => { ch.yawTrack = track([{ t: -1e9, v: ch.yaw }, ...keys]); return ch; };
+  ch.scaleKeys = (keys) => { ch.scaleTrack = track(keys); return ch; };
+  /** Tampil/sembunyi: keys [{t, v:true/false}] */
+  ch.show = (keys) => { ch.visTrack = (t) => { let v = ch.visible; for (const k of keys) if (t >= k.t) v = k.v; return v; }; return ch; };
+
+  ch.poseAt = (t) => {
+    let i = 0;
+    while (i < ch.actions.length - 1 && ch.actions[i + 1].t <= t) i++;
+    const cur = ch.actions[i];
+    const curPose = typeof cur.pose === 'object' ? cur.pose : proceduralPose(cur.pose, t, cur.speed);
+    if (i === 0 || cur.blend <= 0) return curPose;
+    const k = clamp((t - cur.t) / cur.blend);
+    if (k >= 1) return curPose;
+    const prev = ch.actions[i - 1];
+    const prevPose = typeof prev.pose === 'object' ? prev.pose : proceduralPose(prev.pose, t, prev.speed);
+    return blendPose(prevPose, curPose, getEase('inOutCubic')(k));
+  };
+  ch.exprAt = (t) => {
+    const e = {};
+    for (const f of ch.faces) if (f.t <= t) Object.assign(e, f);
+    return e;
+  };
+  ch.talkingAt = (t) => ch.talkRanges.some(([a, b]) => t >= a && t <= b);
+
+  /** State lengkap pada waktu t. */
+  ch.state = (t) => ({
+    pose: ch.poseAt(t),
+    expr: ch.exprAt(t),
+    talking: ch.talkingAt(t),
+    pos: ch.posTrack ? ch.posTrack(t) : ch.pos,
+    yaw: ch.yawTrack ? ch.yawTrack(t) : ch.yaw,
+    scale: ch.scaleTrack ? ch.scaleTrack(t) : 1,
+    visible: ch.visTrack ? ch.visTrack(t) : ch.visible,
+    style: ch.style, seed: ch.seed, t, hold: ch.hold,
+  });
+  return ch;
+}
+
+export { POSES };

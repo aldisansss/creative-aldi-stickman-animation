@@ -1,0 +1,14 @@
+{
+  "name": "creative-aldi-stickman-animation",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Engine animasi stickman (2D Canvas, 3D Lite3D, 3D Three.js) untuk skill Claude.",
+  "type": "module",
+  "scripts": {
+    "vendor": "node scripts/vendor_three.mjs",
+    "postinstall": "node scripts/vendor_three.mjs"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  }
+}

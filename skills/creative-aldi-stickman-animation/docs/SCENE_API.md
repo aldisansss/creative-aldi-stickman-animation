@@ -1,0 +1,141 @@
+# Scene API — cara menulis adegan
+
+Setiap adegan = satu file ES module di `<project>/scenes/<id>.js`:
+
+```js
+export const meta = { mode: '3d', world: {...}, camera: {...}, grade: {...} };   // atau mode: '2d', stage: {...}
+export default function (S) {
+  // bangun lingkungan, karakter, objek, kamera …
+  return { update(t) {}, overlay(ctx, t, W, H) {} };   // opsional
+}
+```
+Adegan boleh `import` modul lokal project (mis. `import { livingRoom } from './lib/livingroom.js'`) untuk lingkungan yang dipakai ulang. Jangan impor engine langsung — semua tersedia di `S`.
+
+**Waktu `t` selalu lokal adegan (0 = awal adegan).** Adegan boleh terus dirender sedikit melewati `duration` (dipakai transisi keluar) — rancang gerakan agar tetap wajar sampai `duration + 0.5`.
+
+## Objek konteks `S`
+
+| Nama | Keterangan |
+|---|---|
+| `S.duration`, `S.width`, `S.height`, `S.aspect`, `S.fps` | info adegan/render |
+| `S.words` | kata dalam adegan `[{text,start,end}]` (waktu lokal) |
+| `S.at('kata', n=1, 'start'\|'end')` | waktu lokal kemunculan ke-n kata itu (sinkron aksi ↔ narasi) |
+| `S.span('frasa beberapa kata')` | `[mulai, selesai]` lokal frasa |
+| `S.tween(t,t0,t1,a,b,ease)` | nilai a→b (angka/array/objek) |
+| `S.prog(t,t0,t1,ease)` | progres 0..1 |
+| `S.pop(t,t0,dur)` | 0→1 dengan overshoot (kemunculan) |
+| `S.envelope(t,t0,t1,in,out)` | naik-tahan-turun 0..1 |
+| `S.shake(t,t0,dur,amp,freq)` | getaran teredam |
+| `S.track(keys)` | track keyframe `[{t, v, ease, hold}]` → fungsi `f(t)` |
+| `S.Ease` / `S.getEase` | easing: linear, in/out/inOut Quad/Cubic/Quart/Quint/Expo/Sine/Back, outElastic, outBounce, camera, whip |
+| `S.M` | math: clamp, lerp, v3, deg, noise1, fbm1, shade, mixColor, rng |
+| `S.rand()` | acak deterministik per adegan (`S.rand.range(a,b)`, `.int`, `.pick`) — **jangan pakai Math.random** |
+| `S.props` (3D) / `S.props2d` (2D) | prefab |
+| `S.drawStickman(ctx,x,y,size,state)` | gambar stickman manual di Canvas |
+
+---
+
+## Mode 3D
+
+`S.W` = world, `S.cam` = kamera. Satuan meter; X kanan, Y atas, Z ke arah kamera default; rotasi derajat `[rx, ry, rz]`.
+
+### `meta.world`
+```js
+{ sky: {top:'#9fd0ff', bottom:'#eaf6ff'} | (ctx,W,H,t)=>{},  ambient: 0.55, sunDir: [-0.45,0.8,0.4],
+  lightColor: '#ffffff', fog: {color, near, far, max}, outline: '#1b1b22', outlineW: 2.2, shadow: 0.22, toon: true }
+```
+
+### Primitif (semua menerima `id, pos, rot, scale, color, parent, layer, outline, castShadow, doubleSided, emissive, opacity, update(t,o,W), texture, depthBias, decal`)
+| Fungsi | Parameter khusus |
+|---|---|
+| `W.box({size:[w,h,d], anchor:'bottom'\|'center', colors:{top,sides,front,back,left,right,bottom}})` | pos = titik tengah **dasar** |
+| `W.plane({size:[w,d], seg, checker:[c1,c2], checkerN})` | bidang horizontal (lantai), layer 0 |
+| `W.wall({from:[x,z], to:[x,z], h, y0, seg})` | dinding vertikal, layer 0 |
+| `W.cylinder({r, rTop, h, sides})`, `W.cone({r,h})`, `W.sphere({r, wSeg, hSeg})` | |
+| `W.extrude({points:[[x,z]...], h})` | prisma bebas (atap, panggung, logo) |
+| `W.mesh({mesh:{verts:[[x,y,z]], faces:[{idx:[...], color}]}})` | bentuk bebas |
+| `W.group({pos, rot, scale})` | wadah; anak pakai `parent: group` |
+| `W.sprite({pos, size:[w,h], anchor:'bottom'\|'center', draw(ctx,t,o)})` | gambar 2D yang selalu menghadap kamera; di `draw`, 1 unit = 1 meter, y ke bawah (gambar ke atas pakai y negatif) |
+| `W.sprite({mode:'fixed', rot, size, draw})` | bidang bergambar tetap di dunia (poster, papan, tiket) |
+| `W.light({pos, color, radius, intensity})` | glow cahaya (lampu, senter, api) |
+| `W.particles({origin, spread, count, velocity, gravity, life, size, color, kind:'dot'\|'streak', start, loop})` | debu, percikan, hujan, confetti |
+
+`texture(ctx, t, o, Wpx, Hpx)` menggambar tekstur Canvas di permukaan `plane/wall/sprite fixed` (wallpaper, jendela, papan). `texStatic:false` bila tekstur beranimasi.
+
+**Layer**: 0 = cangkang (lantai/dinding/langit-langit) digambar dulu → bayangan → 1 = isi (default) → 2/3 = efek. Objek yang sejajar & menempel di permukaan lain (karpet, poster, jendela) → `decal: true, parent: permukaannya`.
+
+**Animasi objek**: `obj.update = (t, o) => { o.pos = [...]; o.rot = [...]; o.visible = t > 2; }` lalu `W.updaters.push(obj)` (bila `update` ditambahkan setelah dibuat). Atau isi `update` saat membuat objek.
+
+`W.worldPos(objOrId, offset)` → posisi dunia.
+
+### Prefab `S.props` (semua mengembalikan group; opsi umum `pos, rotY, scale, parent, id`)
+`room(W,{w,d,h,wall,floor,floorStyle:'wood',checker,rug,stripes,ceiling})` → `{group, floor, back, left, right}` ·
+`windowOn(W, wall, {x,y,size,sky,curtain,moon,scene})` · `doorOn(W, wall, {x,color})` · `frameOn(W, wall, {x,y,size,bg,accent,art})` · `wallDecal(W, wall, {x,y,size,draw})` ·
+`couch` · `table` · `chair` · `lamp({on})` · `fridge` · `bed` · `crate` · `tree` · `bush` · `house` → `{group, body, roof}` · `ground({color,hills})` · `cloud` · `sign({text})`.
+Ini titik awal — **buat objek baru sendiri** bila cerita butuh (kapal, benteng, gerobak, guci perunggu, dll.) dari primitif/extrude/mesh/sprite.
+
+### Karakter
+```js
+const hero = W.character({ id:'hero', pos:[0,0,0], yaw:0, height:1.7, style:{...}, expr:{eyes,mouth}, shadow:true });
+hero.act([{ t:0, pose:'walk', speed:1.6 }, { t:1.5, pose:'point', blend:0.25 }]);   // pose dengan blending
+hero.move([{ t:0, v:[-2,0,0] }, { t:1.5, v:[0,0,0], ease:'inOutSine' }]);           // posisi
+hero.turn([{ t:1.6, v:-30 }]);                 // arah hadap (derajat). 0 = menghadap +Z, 90 = ke +X
+hero.face([{ t:1.5, eyes:'wide', mouth:'o', brows:'raised', look:[1,0] }]);
+hero.talk([[2.0, 3.4]]);                        // mulut bergerak otomatis (pakai S.span('frasa dialog'))
+hero.show([{ t:0, v:false }, { t:2, v:true }]); hero.scaleKeys([{t:0,v:1},{t:1,v:1.2}]);
+hero.hold = { hand:'R', draw:(ctx)=>{ /* benda di tangan, satuan tinggi karakter=1 */ } };
+hero.extra = (ctx, joints, t, sizePx) => { /* gambar tambahan (keringat, tanda tanya) */ };
+```
+Karakter digambar sebagai billboard 2D yang otomatis menghadap kiri/kanan/depan/belakang relatif kamera (gaya "2D di ruang 3D").
+
+**Pose**: `idle stand point pointUp wave cheer shrug think handsHips scared surprised laugh sad carry push reach sit crouch sneak facepalm angry holdUp lieDown` + prosedural `walk run talk panic laughHard drill/work` (pakai `speed`). Pose kustom: objek `{armR:[bahu,siku], armL, legR:[pinggul,lutut], legL, lean, headTilt, bodyY, squash}` (derajat).
+
+**Ekspresi**: `eyes`: normal, closed, happy, wide, half, dead, star, angry · `mouth`: flat, smile, grin, open, o, frown, smirk, wavy, scream, none · `brows`: angry, sad, worried, raised, flat · `look:[x,y]`.
+
+**Style**: `skin, shirt, body:'shirt'|'stick', belt, buckle, badge, hat:'cap'|'beanie'|'helmet'|'tophat'|'headband'|'bandana', hatColor, hatAccent, hair:'tuft'|'spiky'|'bun'|'bob'|'messy', hairColor, glasses, beard:'full'|'stubble'|'mustache', beardColor, cheeks, line, lineW, headR, scale`.
+
+### Kamera 3D
+```js
+cam.shot(t, { target, yaw, pitch, dist, fov, roll, ease });   // orbit di sekitar target (gerak melengkung otomatis)
+cam.at(t,   { pos:[x,y,z], target, fov, ease });               // posisi eksplisit
+cam.hold(t, 0.3);                                              // tahan sebentar (handheld tetap hidup)
+cam.shake(t, 0.4, 0.05);                                       // guncangan
+meta.camera = { handheld: { amp:0.025, rot:0.35, freq:0.32 }, defaults:{ fov:45 } }
+```
+`target` bisa: `[x,y,z]`, karakter (otomatis setinggi dada), id/objek, atau `{obj, offset:[x,y,z]}`.
+`yaw` 0 = kamera di depan (+Z) target, 90 = di kanan (+X). `pitch` + = dari atas. `ease` = easing segmen yang **berakhir** di key itu (default `'camera'`).
+
+Pola referensi: `A (shot) → B (shot, arc) → hold 0.3 → zoom-in (dist kecil, fov sempit) → C`.
+
+---
+
+## Mode 2D
+
+`meta = { mode:'2d', stage:{ bg:['#top','#bottom'] | (ctx,W,H,t)=>{}, shadow:0.18, handheld:{amp:6} } }`. Satuan px pada lebar referensi 1080 (otomatis diskalakan).
+```js
+const far = S.layer({ parallax: 0.35 });   // 0 = menempel layar, 1 = dunia, >1 = foreground
+far.draw((ctx, t) => { S.props2d.hills2d(ctx, 120); });
+const mid = S.layer({ parallax: 1 });
+const guy = mid.character({ pos:[x, yKaki], height:430, yaw:0, style:{...} });  // controller sama dengan 3D
+S.cam.shot(t, { x, y, zoom, rot, ease }); S.cam.hold(t, d); S.cam.shake(t, d, amp);
+```
+`yaw` karakter 2D: 0 depan, 90 menghadap kanan, -90 kiri, 180 belakang.
+Prefab 2D (`S.props2d`): `roomBackdrop, window2d, door2d, couch2d, table2d, tree2d, house2d, ground2d, hills2d, cloud2d, sun2d, sign2d`.
+
+---
+
+## storyboard.json
+```json
+{ "title":"judul", "fps":30, "aspect":"9:16", "resolution":"1080p", "audio":"audio/narration.mp3",
+  "backend3d":"three", "mode":"3d",
+  "defaultTransition": { "type":"whip", "dur":0.35, "dir":"left" },
+  "captionStyle": { "y":0.70, "sizeRel":0.062, "uppercase":false, "highlight":"#ffd23f" },
+  "grade": { "vignette":0.22 },
+  "scenes": [
+    { "id":"s01", "startWord":0, "notes":"HOOK" },
+    { "id":"s02", "startAt":"every night", "transition":{"type":"zoom","dur":0.4} },
+    { "id":"s03", "start":12.4, "mode":"2d", "backend":"lite" }
+  ] }
+```
+Transisi: `cut, crossfade, whip (dir: left|right|up|down), zoom, slide, flash, iris, dip`. `lead` (default 0.12 dtk) memajukan potongan sedikit sebelum kata diucapkan.
+`backend3d`: `three` (default Claude Code; gagal bila three.js tidak ada) · `lite` (rekomendasi Claude.ai chat / bila three.js tidak bisa diinstal) · `auto` (Three.js bila ada, jika tidak Lite3D). Urutan pemilihan: SKILL.md bagian 2.

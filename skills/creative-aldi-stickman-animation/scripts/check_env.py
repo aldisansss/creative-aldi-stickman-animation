@@ -1,0 +1,101 @@
+#!/usr/bin/env python3
+"""Cek kemampuan lingkungan secara otomatis (tidak menginstal apa pun).
+
+  python check_env.py            ringkasan cepat
+  python check_env.py --test     + uji render nyata: engine 2D, 3D Lite, 3D Three.js (bila ada), audio mux
+
+Output JSON: tools yang ada, mode yang TERBUKTI berjalan, dan rekomendasi.
+Prinsip: sebuah mode hanya dinyatakan "didukung" jika uji rendernya berhasil di mesin ini.
+"""
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import json
+import os
+import platform
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from common import SKILL_ROOT, find_three  # noqa: E402
+
+
+def ver(cmd):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=20).stdout.strip().splitlines()[0]
+    except Exception:
+        return None
+
+
+def detect_surface():
+    if Path("/mnt/user-data").exists() or Path("/mnt/skills").exists():
+        return "claude-ai-sandbox"
+    if os.environ.get("CLAUDECODE") or os.environ.get("CLAUDE_CODE_ENTRYPOINT"):
+        return "claude-code"
+    return "local"
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--test", action="store_true")
+    a = ap.parse_args()
+    rep = {
+        "surface": detect_surface(), "os": platform.platform(), "python": sys.version.split()[0],
+        "tools": {
+            "node": ver(["node", "-v"]) if shutil.which("node") else None,
+            "npm": ver(["npm", "-v"]) if shutil.which("npm") else None,
+            "ffmpeg": ver(["ffmpeg", "-version"]) if shutil.which("ffmpeg") else None,
+            "ffprobe": ver(["ffprobe", "-version"]) if shutil.which("ffprobe") else None,
+        },
+        "python_modules": {m: importlib.util.find_spec(m) is not None for m in ("playwright", "PIL", "numpy", "scipy", "faster_whisper", "whisper")},
+        "three_js": str(find_three()) if find_three() else None,
+        "verified": {},
+    }
+    missing = []
+    if not rep["tools"]["ffmpeg"] or not rep["tools"]["ffprobe"]: missing.append("ffmpeg/ffprobe")
+    for m in ("playwright", "PIL", "numpy"):
+        if not rep["python_modules"][m]: missing.append(m)
+    rep["missing"] = missing
+
+    if a.test and not missing:
+        sys.path.insert(0, str(SKILL_ROOT / "tests"))
+        from selftest import run_selftest
+        with tempfile.TemporaryDirectory() as td:
+            rep["verified"] = run_selftest(Path(td), quick=True)
+    v = rep["verified"]
+    chat = rep["surface"] == "claude-ai-sandbox"
+    three_present = bool(rep["three_js"])
+    can_npm = bool(rep["tools"]["npm"])
+    if chat:
+        rep["backend3d"] = "lite" if (not v or v.get("lite3d")) else None
+        rep["recommended"] = "3D Lite3D (rekomendasi untuk Claude.ai chat — tidak bisa instal software tambahan)"
+    elif v.get("three"):
+        rep["backend3d"] = "three"; rep["recommended"] = "3D Three.js (default)"
+    elif not three_present:
+        rep["backend3d"] = "three-install"
+        rep["recommended"] = ("Three.js belum terpasang → minta izin user lalu instal dari registry npm resmi: "
+                              "cd <SKILL_DIR> && npm install (otomatis menyalin ke engine/vendor), lalu check --test lagi. "
+                              + ("" if can_npm else "Node.js/npm belum ada → instal dari https://nodejs.org (atau winget/brew) dulu, ") +
+                              "Bila tidak bisa diinstal → pakai Lite3D.")
+    else:
+        rep["backend3d"] = "lite" if (not v or v.get("lite3d")) else None
+        rep["recommended"] = "Three.js terpasang tetapi uji render gagal → pakai Lite3D (lihat errors)"
+    if v and not v.get("lite3d") and not v.get("three"):
+        rep["backend3d"] = None
+        rep["recommended"] = ("2D (kedua mode 3D tidak bisa dipakai)" if v.get("2d") else "tidak ada mode yang lolos uji — perbaiki Chromium/Playwright dulu")
+        rep["mode"] = "2d" if v.get("2d") else None
+    if not v and missing:
+        rep["recommended"] = f"lengkapi dulu: {', '.join(missing)}"
+    elif not v:
+        rep["note_test"] = "jalankan dengan --test untuk verifikasi nyata"
+    if chat:
+        rep["note"] = "Claude.ai chat: tidak bisa instal paket tambahan — gunakan yang tersedia (Lite3D)."
+    print(json.dumps(rep, indent=2, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()
