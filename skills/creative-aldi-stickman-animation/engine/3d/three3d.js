@@ -67,6 +67,10 @@ function createThree(THREE, outCanvas) {
     if (o.opacity < 1) { mat.transparent = true; mat.opacity = o.opacity; }
     if (o.decal) { mat.polygonOffset = true; mat.polygonOffsetFactor = -2 - (o.decalOrder || 0); mat.polygonOffsetUnits = -2; }
     const m = new THREE.Mesh(g, mat);
+    // Urutan layer: mesh bertekstur memakai material transparan sehingga ikut diurutkan bersama karakter/sprite
+    // berdasarkan jarak titik pusat objek. Pusat lantai/dinding sering lebih dekat ke kamera daripada karakter,
+    // sehingga lantai tergambar menimpa karakter. Cangkang (layer 0) & decal selalu digambar lebih dulu.
+    if (hasUV) m.renderOrder = (o.layer === 0) ? -20 : (o.decal ? -10 : 0);
     m.castShadow = !!o.castShadow; m.receiveShadow = true;
     if (o.outline && !o.smooth && !hasUV) {
       const e = new THREE.LineSegments(new THREE.EdgesGeometry(g, 25), new THREE.LineBasicMaterial({ color: col(typeof o.outline === 'string' ? o.outline : '#1b1b22') }));
@@ -89,8 +93,15 @@ function createThree(THREE, outCanvas) {
     if (o.type === 'group') node = new THREE.Group();
     else if (o.type === 'mesh') node = buildMesh(o);
     else if (o.type === 'character') {
-      const s = spriteFor(o, 512, 640); node = s.sp; node.userData = s;
-      if (o.castShadow) { const b = new THREE.Mesh(new THREE.CircleGeometry(o.ch.height * 0.2, 24), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: world.env.shadow, depthWrite: false })); b.rotation.x = -Math.PI / 2; b.scale.y = 0.7; node.userData.blob = b; scene.add(b); }
+      // Karakter = papan TEGAK (hanya berputar di sumbu Y menghadap kamera), sama seperti Lite3D.
+      // Papan tegak tidak miring masuk ke lantai/dinding saat kamera menunduk/mendongak, dan menulis depth
+      // (alphaTest) sehingga tertutup benar oleh objek di depannya & tidak tertimpa objek di belakangnya.
+      const c = document.createElement('canvas'); c.width = 512; c.height = 640;
+      const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+      const geo = new THREE.PlaneGeometry(1, 1); geo.translate(0, 0.5, 0);
+      node = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.04, depthWrite: true, side: THREE.DoubleSide }));
+      node.userData = { c, tex };
+      if (o.castShadow) { const b = new THREE.Mesh(new THREE.CircleGeometry(o.ch.height * 0.2, 24), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: world.env.shadow, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })); b.rotation.x = -Math.PI / 2; b.scale.y = 0.7; b.renderOrder = -5; node.userData.blob = b; scene.add(b); }
     } else if (o.type === 'sprite') {
       const [w, h] = o.size; const s = spriteFor(o, Math.round(256 * Math.min(4, w / Math.min(w, h))), Math.round(256 * Math.min(4, h / Math.min(w, h)))); node = s.sp; node.userData = s;
       if (o.anchor === 'center') node.center.set(0.5, 0.5);
@@ -137,7 +148,11 @@ function createThree(THREE, outCanvas) {
         const s = o._state; if (!s) continue;
         n.position.set(...s.pos);
         const h = o.ch.height * (s.scale || 1);
-        n.scale.set(h * 0.8, h, 1);
+        // hadapkan papan ke kamera (sumbu Y saja) + kompensasi pemendekan vertikal saat kamera tinggi/rendah
+        const dx = pose.pos[0] - s.pos[0], dz = pose.pos[2] - s.pos[2], dy = pose.pos[1] - (s.pos[1] + h * 0.5);
+        n.rotation.set(0, Math.atan2(dx, dz), 0);
+        const k = 1 / Math.max(0.74, Math.cos(Math.atan2(Math.abs(dy), Math.hypot(dx, dz))));
+        n.scale.set(h * 0.8, h * k, 1);
         const yaw = deg(s.yaw || 0), fw = [Math.sin(yaw), 0, Math.cos(yaw)];
         const front = -v3.dot(fw, f), side = v3.dot(fw, r), view = front < -0.3 ? 'back' : 'front', turn = clamp(Math.abs(side) * 1.1, 0, 1);
         const { c, tex } = n.userData; const x = c.getContext('2d'); x.clearRect(0, 0, c.width, c.height);

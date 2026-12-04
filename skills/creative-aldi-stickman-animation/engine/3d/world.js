@@ -40,7 +40,7 @@ export function cylinderMesh(r, h, sides = 14, rTop = null, anchor = 'bottom', c
   }
   for (let i = 0; i < sides; i++) {
     const a = i * 2, b = ((i + 1) % sides) * 2;
-    faces.push({ idx: [a, b, b + 1, a + 1], smoothGroup: 1 });
+    faces.push({ idx: [a + 1, b + 1, b, a], smoothGroup: 1 }); // CCW dari luar (normal keluar)
   }
   if (caps) {
     if (rt > 0.0001) faces.push({ idx: Array.from({ length: sides }, (_, i) => i * 2 + 1).reverse(), cap: 'top' });
@@ -60,7 +60,7 @@ export function sphereMesh(r, wSeg = 12, hSeg = 8) {
   }
   for (let j = 0; j < hSeg; j++) for (let i = 0; i < wSeg; i++) {
     const a = j * wSeg + i, b = j * wSeg + ((i + 1) % wSeg);
-    faces.push({ idx: [a + wSeg, b + wSeg, b, a], smoothGroup: 1 });
+    faces.push({ idx: [a, b, b + wSeg, a + wSeg], smoothGroup: 1 }); // CCW dari luar (normal keluar)
   }
   return { verts, faces };
 }

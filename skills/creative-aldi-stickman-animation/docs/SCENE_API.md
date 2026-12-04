@@ -88,6 +88,13 @@ hero.extra = (ctx, joints, t, sizePx) => { /* gambar tambahan (keringat, tanda t
 ```
 Karakter digambar sebagai billboard 2D yang otomatis menghadap kiri/kanan/depan/belakang relatif kamera (gaya "2D di ruang 3D").
 
+**Posisi karakter & layer** (agar tidak tertutup objek secara salah):
+- Karakter = papan TEGAK tipis tepat di `pos` (kaki). Objek padat di antara kamera dan `pos` akan menutupinya, seperti di dunia nyata.
+- Jangan menaruh `pos` di DALAM objek padat (kursi, meja, sofa): papan akan terpotong oleh setengah objek di depannya.
+  Untuk duduk, taruh `pos` di tepi depan dudukan (sisi yang menghadap kamera) dan kosongkan kursi di antara kamera & karakter.
+- Target kamera `{ obj: 'id_karakter', offset }` dihitung dari KAKI; pakai `target: karakter` (otomatis setinggi dada) atau tambahkan tinggi dada ke offset (`0.72 × height`).
+- Periksa dengan `sa.py stills <project> t --overview` bila ragu karakter berada di dalam objek lain.
+
 **Pose**: `idle stand point pointUp wave cheer shrug think handsHips scared surprised laugh sad carry push reach sit crouch sneak facepalm angry holdUp lieDown` + prosedural `walk run talk panic laughHard drill/work` (pakai `speed`). Pose kustom: objek `{armR:[bahu,siku], armL, legR:[pinggul,lutut], legL, lean, headTilt, bodyY, squash}` (derajat).
 
 **Ekspresi**: `eyes`: normal, closed, happy, wide, half, dead, star, angry · `mouth`: flat, smile, grin, open, o, frown, smirk, wavy, scream, none · `brows`: angry, sad, worried, raised, flat · `look:[x,y]`.
