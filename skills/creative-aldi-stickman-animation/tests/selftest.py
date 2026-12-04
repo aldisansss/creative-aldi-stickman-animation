@@ -6,6 +6,7 @@ pergerakan kamera, sinkronisasi audio (timeline + caption), 3 rasio, ekspor MP4 
   python tests/selftest.py --three    wajibkan backend Three.js (gagal bila tidak tersedia) — dipakai CI
   python tests/selftest.py --keep DIR simpan project uji di DIR
 
+Termasuk uji layer/occlusion (tests/layertest.py) kecuali mode cepat.
 Mode hanya dinyatakan lulus bila frame benar-benar ter-render dan berbeda dari frame kosong.
 """
 from __future__ import annotations
@@ -21,6 +22,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import find_three, launch_browser, open_player, save_json, start_server  # noqa: E402
 
 SCENE_2D = """export const meta = { mode: '2d' };
@@ -122,6 +124,16 @@ def run_selftest(work: Path, quick: bool = False, require_three: bool = False) -
                 res["qc"] = {"ok": rep["ok"], "issues": rep["issues"]}
             except Exception as e:
                 res["errors"].append(f"render/encode/qc: {e} {r1.stderr[-300:]} {r2.stderr[-300:]} {r3.stdout[-300:]}")
+    if not quick:
+        try:
+            from layertest import run_layertest
+            lt = run_layertest(work / "layers", require_three=require_three)
+            res["layers"] = lt["ok"]
+            res["layer_cases"] = {be: {k: v.get("ok") for k, v in o.items()} for be, o in lt["backends"].items()}
+            if not lt["ok"]:
+                res["errors"].append(f"layertest gagal: {res['layer_cases']} {lt['errors'][:2]}")
+        except Exception as e:
+            res["layers"] = False; res["errors"].append(f"layertest: {e}")
     return res
 
 
@@ -137,7 +149,7 @@ def main():
         with tempfile.TemporaryDirectory() as td:
             res = run_selftest(Path(td), require_three=a.three)
     print(json.dumps(res, indent=2))
-    ok = res["2d"] and res["lite3d"] and res["export_mp4"] and res["audio_sync"] and (res["three"] or not a.three)
+    ok = res["2d"] and res["lite3d"] and res["export_mp4"] and res["audio_sync"] and res.get("layers", True) and (res["three"] or not a.three)
     sys.exit(0 if ok else 1)
 
 

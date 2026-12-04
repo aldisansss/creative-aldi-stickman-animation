@@ -134,7 +134,7 @@ export function createLite3D(canvas) {
           let col = face.color || (face.cap === 'top' && o.params.capColor) || o.color;
           if (typeof col === 'function') col = col(t, o, face, fi);
           const b = o.emissive || o.flat ? 1 : bright(n);
-          items.push({ kind: 'face', layer: o.layer, key: z + (o.depthBias || 0), o, poly, col, b, dist: v3.len(toEye), decal: o.decal, smooth: o.smooth });
+          items.push({ kind: 'face', layer: o.layer, key: z + (o.depthBias || 0), o, poly, col, b, dist: v3.len(toEye), decal: o.decal, smooth: o.smooth, n, center });
         });
       } else if (o.type === 'character') {
         const s = o._state; if (!s) continue;
@@ -164,10 +164,25 @@ export function createLite3D(canvas) {
       }
     }
 
-    // decal: digambar tepat setelah induknya
-    const parentKey = new Map();
-    for (const it of items) if (it.kind === 'face' && !it.decal) { const k = parentKey.get(it.o); if (k === undefined || it.key < k) parentKey.set(it.o, it.key); }
-    for (const it of items) if (it.decal && it.o.parent && parentKey.has(it.o.parent)) { it.key = parentKey.get(it.o.parent) - 1e-4 - (it.o.decalOrder || 0) * 1e-5; it.layer = it.o.parent.layer; }
+    // Cangkang (layer 0: lantai/dinding/langit-langit) biasanya selalu di belakang isi adegan. Tetapi bila sebuah
+    // isi (karakter/objek/sprite) berada di SISI SEBERANG bidang cangkang dari kamera (mis. karakter di balik dinding),
+    // cangkang itu harus menutupinya → face cangkang dinaikkan ke layer isi dan digambar tepat setelah isi terdekat di baliknya.
+    const refPt = (it) => it.kind === 'char' ? v3.add(it.pos, [0, it.h * 0.5, 0]) : it.kind === 'sprite' ? it.pos : it.kind === 'face' ? it.center : null;
+    const content = items.filter((it) => it.layer >= 1 && !it.decal && refPt(it));
+    for (const sh of items) {
+      if (sh.kind !== 'face' || sh.layer !== 0 || sh.decal) continue;
+      let minKey = Infinity;
+      for (const it of content) {
+        if (it.o === sh.o) continue;
+        if (v3.dot(sh.n, v3.sub(refPt(it), sh.center)) < -0.02) minKey = Math.min(minKey, it.key); // sh.n menghadap kamera
+      }
+      if (minKey < Infinity) { sh.layer = 1; sh.key = Math.min(sh.key, minKey - 1e-3); sh.promoted = true; }
+    }
+
+    // decal: digambar tepat setelah induknya (ikut layer induk, termasuk bila induk dinaikkan)
+    const parentKey = new Map(), parentLayer = new Map();
+    for (const it of items) if (it.kind === 'face' && !it.decal) { const k = parentKey.get(it.o); if (k === undefined || it.key < k) parentKey.set(it.o, it.key); parentLayer.set(it.o, Math.max(parentLayer.get(it.o) ?? 0, it.layer)); }
+    for (const it of items) if (it.decal && it.o.parent && parentKey.has(it.o.parent)) { it.key = parentKey.get(it.o.parent) - 1e-4 - (it.o.decalOrder || 0) * 1e-5; it.layer = parentLayer.get(it.o.parent); }
 
     items.sort((a, b) => a.layer - b.layer || b.key - a.key);
 

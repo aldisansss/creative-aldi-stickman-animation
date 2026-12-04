@@ -2,7 +2,8 @@
 """Creative Aldi Stickman Animation — satu pintu untuk semua perintah.
 
   python sa.py check [--test]                     cek lingkungan (+ uji render nyata)
-  python sa.py selftest [--three]                 uji fondasi teknis lengkap
+  python sa.py selftest [--three]                 uji fondasi teknis lengkap (termasuk uji layer)
+  python sa.py layertest [--three] [--keep DIR]    uji akurasi layer/occlusion (lantai, dinding, karakter, silinder)
   python sa.py new <nama> --audio a.mp3 [--transcript t.json | --script naskah.txt] [--aspect 9:16 --res 1080p --fps 30 --root DIR]
   python sa.py words <project> --transcript t.json
   python sa.py align <project> --audio audio/narration.mp3 --script script.txt
@@ -50,6 +51,8 @@ def main():
     }
     if cmd == "selftest":
         sys.exit(subprocess.call([py, str(SKILL / "tests" / "selftest.py"), *rest]))
+    if cmd == "layertest":
+        sys.exit(subprocess.call([py, str(SKILL / "tests" / "layertest.py"), *rest]))
     if cmd == "stills":
         if len(rest) < 2:
             sys.exit("pakai: sa.py stills <project> 1.0,2.5 [--overview]")

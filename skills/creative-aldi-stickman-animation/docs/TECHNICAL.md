@@ -40,6 +40,21 @@ naskah + audio ─(audio_align.py)──────► words.json              
 - Server render memetakan `/vendor/*` ke folder file tersebut. `backend3d:"three"` gagal keras bila three.js tidak ada (agar AI sadar & mencoba instal); `"auto"` diam-diam turun ke Lite3D.
 - Status: backend Three.js diuji oleh `tests/selftest.py --three` (installer & GitHub Actions). Lite3D diuji di semua lingkungan.
 
+## Urutan layer & occlusion (wajib dijaga)
+Kedua backend harus menghasilkan urutan tutup-menutup yang SAMA. Aturannya:
+- **Winding mesh**: setiap face ditulis berlawanan arah jarum jam (CCW) bila dilihat dari LUAR (normal keluar).
+  Silinder/bola yang terbalik membuat sisi dekat dibuang (backface culling) → objek terlihat tembus pandang.
+- **Three.js**: mesh bertekstur memakai material transparan sehingga ikut diurutkan dengan karakter/sprite berdasarkan
+  jarak titik pusat objek, dan pusat lantai/dinding sering lebih dekat ke kamera daripada karakter. Karena itu
+  `renderOrder`: cangkang layer 0 = -20, decal = -10, bayangan blob = -5, isi = 0.
+- **Karakter (Three.js)**: papan tegak yang hanya berputar di sumbu Y menghadap kamera (sama dengan Lite3D), menulis
+  depth (`alphaTest`) dan diberi kompensasi pemendekan vertikal (maks. 1/0.74). Papan tidak miring masuk ke lantai/dinding.
+- **Lite3D (painter)**: layer 0 digambar dulu, lalu isi diurutkan dari jauh ke dekat. Bila ada isi di SISI SEBERANG
+  bidang cangkang dari kamera (mis. karakter di balik dinding), face cangkang itu dinaikkan ke layer isi dan digambar
+  tepat setelah isi yang ada di baliknya. Decal ikut layer induknya.
+- **Uji**: `python scripts/sa.py layertest [--three] [--keep DIR]` (juga dijalankan oleh `selftest`). Kasus baru untuk
+  bug layer yang ditemukan → tambahkan ke `CASES` di `tests/layertest.py` (sampel warna piksel tengah layar).
+
 ## Format data
 - `words.json`: `[{i, text, start, end, estimated?}]` (detik, global).
 - `captions.json`: `[{text, start, end, words:[i], hl?}]`.
@@ -51,4 +66,4 @@ naskah + audio ─(audio_align.py)──────► words.json              
 
 ## Memperluas engine
 - Prefab baru → `objects/props3d.js` (kembalikan group). Pose baru → `POSES` di `stickman.js`. Transisi baru → `composite()` di `runtime.js`.
-- Setelah mengubah engine jalankan `python scripts/sa.py selftest`.
+- Setelah mengubah engine jalankan `python scripts/sa.py selftest` (sudah termasuk `layertest`).
