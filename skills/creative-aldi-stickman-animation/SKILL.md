@@ -119,6 +119,10 @@ bloom, depth of field & kabut; karakter tetap stickman 2D bergaris tegas (papan 
 `docs/SCENE_API.md` bagian *Blender*: hint material `mat:'wood'|'metal'|'glass'|'grass'|'stone'|'fabric'|…`, `glow`,
 dan opsi `meta.blender` / `storyboard.blender` (`quality: draft|normal|high`, `dof`, `bloom`, `grass`, `sun`, …).
 Gunakan `"blender": {"quality": "draft"}` untuk iterasi cepat, `normal` untuk hasil akhir.
+Contoh adegan semi-realistis yang terbukti jalan (mobil & logam, taman hiburan malam, dek kapal): `templates/blender-demo/`.
+Agar hasil Blender benar-benar semi-realistis (bukan sekadar Three.js yang dirender ulang): beri `mat` pada benda kunci
+(`carpaint`, `chrome`, `metal`, `steel`, `glass`, `water`, `planks`, `asphalt`, `concrete`, …), `glow` pada bohlam/lampu,
+dan pakai prefab `car`, `lampPost`, `stringLights`, `tube`.
 
 **Jangan pernah mengklaim sebuah mode didukung kalau uji rendernya belum lolos.**
 

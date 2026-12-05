@@ -65,7 +65,8 @@ membantu membuat naskah bila belum, lalu membuat video dan mengirim MP4-nya.
 | Sinkron tanpa transkrip (analisis jeda audio) | ✅ diuji — perkiraan, median meleset ±0.25 dtk |
 | Rasio 9:16 / 16:9 / 1:1, 720p/1080p | ✅ diuji |
 | Cache, render ulang per adegan, resume | ✅ diuji |
-| Backend Blender Eevee | ✅ diuji (Blender 5.3, RTX 3060, Windows 11): demo 4 adegan 720p render penuh + transisi + caption + QC |
+| Backend Blender Eevee | ✅ diuji (Blender 5.3, RTX 3060, Windows 11): demo 4 adegan + `templates/blender-demo` (mobil/logam, taman hiburan malam, dek kapal) 720p render penuh + transisi + caption + QC |
+| Gerak jalan/lari (fisika) | ✅ diuji: `sa.py gaittest` — telapak di tanah (error 0), slip telapak tumpu p90 < 0.001 × tinggi/frame |
 | Backend Three.js | ✅ diuji (three.js r170, Windows 11): `selftest --three` lulus + render nyata 1080p (video 58 dtk, 15 adegan) + QC |
 | Kecepatan render adegan berat | ✅ diuji: `sa.py perftest` (60 sprite dekat kamera + karakter close-up + tekstur beranimasi, 1080p) ≤ 2 dtk/frame |
 | Ketajaman (anti-buram) close-up | ✅ diuji: `sa.py sharptest` 6 kasus × 2 backend (karakter close-up & ekstrem, poster, sprite, dinding) — tepi ≤ 2.6 px @1080p |

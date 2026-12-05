@@ -1,6 +1,6 @@
 // Character controller: jadwal pose, ekspresi, bicara, posisi & arah hadap berbasis waktu.
 // Dipakai sama persis oleh engine 2D dan 3D.
-import { POSES, proceduralPose, blendPose, DEFAULT_STYLE } from './stickman.js';
+import { POSES, proceduralPose, blendPose, DEFAULT_STYLE, gaitStride, groundPose } from './stickman.js';
 import { track } from '../core/keyframes.js';
 import { clamp } from '../core/math.js';
 import { getEase } from '../core/easing.js';
@@ -40,17 +40,43 @@ export function createCharacter(opts = {}) {
   /** Tampil/sembunyi: keys [{t, v:true/false}] */
   ch.show = (keys) => { ch.visTrack = (t) => { let v = ch.visible; for (const k of keys) if (t >= k.t) v = k.v; return v; }; return ch; };
 
+  // Fase langkah jalan/lari dari JARAK TEMPUH sebenarnya (posisi dari move()): telapak tumpu tidak meluncur dan
+  // irama langkah otomatis mengikuti kecepatan (pelan saat ease-in/out, berhenti saat karakter berhenti).
+  // Bila karakter tidak berpindah selama aksi itu (jalan di tempat), fase memakai waktu × speed seperti dulu.
+  const horiz = (a, b) => (a.length >= 3 ? Math.hypot(b[0] - a[0], b[2] - a[2]) : Math.abs(b[0] - a[0]));
+  const DT = 1 / 120;
+  const gaitPhase = (act, t, idx) => {
+    if (!ch.posTrack || (act.pose !== 'walk' && act.pose !== 'run') || act.t < -1e8) return null;
+    if (!act._g) {
+      const tEnd = idx + 1 < ch.actions.length ? ch.actions[idx + 1].t + 1 : act.t + 60;
+      act._g = { cum: [0], t0: act.t, prev: ch.posTrack(act.t), moved: null, tEnd };
+    }
+    const G = act._g;
+    if (G.moved === null) { // apakah aksi ini benar-benar berpindah tempat?
+      let m = 0, q = ch.posTrack(G.t0);
+      for (let x = G.t0 + 0.05; x <= Math.min(G.tEnd, G.t0 + 30); x += 0.05) { const r = ch.posTrack(x); m += horiz(q, r); q = r; }
+      G.moved = m > 0.03 * ch.height;
+    }
+    if (!G.moved) return null;
+    const x = Math.max(0, (t - G.t0) / DT), i0 = Math.floor(x);
+    while (G.cum.length <= i0 + 1) { const k = G.cum.length; const r = ch.posTrack(G.t0 + k * DT); G.cum.push(G.cum[k - 1] + horiz(G.prev, r)); G.prev = r; }
+    const dist = G.cum[i0] + (G.cum[i0 + 1] - G.cum[i0]) * (x - i0);
+    const sc = ch.scaleTrack ? ch.scaleTrack(t) : 1;
+    return dist / gaitStride(act.pose, ch.height * sc);
+  };
   ch.poseAt = (t) => {
     let i = 0;
     while (i < ch.actions.length - 1 && ch.actions[i + 1].t <= t) i++;
     const cur = ch.actions[i];
-    const curPose = typeof cur.pose === 'object' ? cur.pose : proceduralPose(cur.pose, t, cur.speed);
+    const curPose = typeof cur.pose === 'object' ? cur.pose : proceduralPose(cur.pose, t, cur.speed, gaitPhase(cur, t, i));
     if (i === 0 || cur.blend <= 0) return curPose;
     const k = clamp((t - cur.t) / cur.blend);
     if (k >= 1) return curPose;
     const prev = ch.actions[i - 1];
-    const prevPose = typeof prev.pose === 'object' ? prev.pose : proceduralPose(prev.pose, t, prev.speed);
-    return blendPose(prevPose, curPose, getEase('inOutCubic')(k));
+    const prevPose = typeof prev.pose === 'object' ? prev.pose : proceduralPose(prev.pose, t, prev.speed, gaitPhase(prev, t, i - 1));
+    const out = blendPose(prevPose, curPose, getEase('inOutCubic')(k));
+    // blend dari/ke jalan/lari: jaga telapak tetap menapak (tidak amblas/melayang selama transisi)
+    return (cur.pose === 'walk' || prev.pose === 'walk' || cur.pose === 'run' || prev.pose === 'run') ? groundPose(out) : out;
   };
   ch.exprAt = (t) => {
     const e = {};
