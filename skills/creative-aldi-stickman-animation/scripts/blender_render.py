@@ -108,7 +108,9 @@ def setup_scene():
     if hasattr(ee, "fast_gi_distance"):
         ee.fast_gi_distance = 2.5
     try:
-        ee.ray_tracing_options.resolution_scale = "2"
+        ee.ray_tracing_options.resolution_scale = "1" if Q == "high" else "2"
+        ee.ray_tracing_options.trace_max_roughness = 0.6
+        ee.ray_tracing_method = "SCREEN"
     except Exception:
         pass
     return sc
@@ -155,85 +157,135 @@ def mat_common(mat, two_sided=True, blend=False):
         mat.use_transparent_shadow = True
 
 
-# hint material → (roughness, metallic, bump, variasi warna, pola)
-HINTS = {
-    None: (0.5, 0.0, 0.12, 0.08, "noise"),
-    "paint": (0.5, 0.0, 0.1, 0.06, "noise"),
-    "wood": (0.55, 0.0, 0.3, 0.3, "wood"),
-    "foliage": (0.8, 0.0, 0.7, 0.3, "foliage"),
-    "metal": (0.28, 1.0, 0.03, 0.04, "noise"),
-    "glass": (0.03, 0.0, 0.0, 0.0, "glass"),
-    "water": (0.04, 0.0, 0.35, 0.08, "water"),
-    "grass": (0.9, 0.0, 0.5, 0.28, "grass"),
-    "stone": (0.85, 0.0, 0.45, 0.16, "stone"),
-    "fabric": (0.95, 0.0, 0.12, 0.08, "fabric"),
-    "plastic": (0.3, 0.0, 0.02, 0.02, "noise"),
-    "rubber": (0.9, 0.0, 0.04, 0.03, "noise"),
-    "dirt": (0.95, 0.0, 0.4, 0.22, "stone"),
-    "brick": (0.85, 0.0, 0.35, 0.15, "stone"),
+# ---------------------------------------------------------------- preset material PBR (hint `mat`)
+# rough/metal = PBR dasar · bump/var = relief & variasi warna · rv = variasi roughness (sidik jari, aus) · pat = pola
+# coat = lapisan bening (clearcoat cat mobil) · flake = serpih metalik · aniso = logam brushed · trans = kaca/air
+PRESETS = {
+    None:       dict(rough=0.45, metal=0.0, bump=0.06, var=0.06, rv=0.25, pat="noise"),
+    "paint":    dict(rough=0.42, metal=0.0, bump=0.05, var=0.05, rv=0.25, pat="noise"),
+    "plastic":  dict(rough=0.28, metal=0.0, bump=0.02, var=0.02, rv=0.3, pat="noise", coat=0.2),
+    "carpaint": dict(rough=0.32, metal=0.45, bump=0.0, var=0.02, rv=0.1, pat="noise", coat=1.0, coatRough=0.03, flake=0.06),
+    "tinted":   dict(rough=0.03, metal=0.0, bump=0.0, var=0.0, rv=0.2, pat="noise", coat=1.0, coatRough=0.02),
+    "chrome":   dict(rough=0.04, metal=1.0, bump=0.0, var=0.0, rv=0.4, pat="noise"),
+    "metal":    dict(rough=0.3, metal=1.0, bump=0.02, var=0.05, rv=0.5, pat="brushed", aniso=0.6),
+    "steel":    dict(rough=0.38, metal=0.85, bump=0.04, var=0.08, rv=0.5, pat="noise"),
+    "rust":     dict(rough=0.85, metal=0.25, bump=0.35, var=0.35, rv=0.3, pat="stone"),
+    "glass":    dict(rough=0.02, metal=0.0, bump=0.0, var=0.0, rv=0.1, pat="noise", trans=1.0, ior=1.45),
+    "water":    dict(rough=0.03, metal=0.0, bump=0.45, var=0.08, rv=0.1, pat="water", trans=0.35, ior=1.33),
+    "rubber":   dict(rough=0.85, metal=0.0, bump=0.06, var=0.03, rv=0.15, pat="noise"),
+    "wood":     dict(rough=0.55, metal=0.0, bump=0.3, var=0.3, rv=0.25, pat="wood"),
+    "planks":   dict(rough=0.55, metal=0.0, bump=0.35, var=0.3, rv=0.3, pat="planks"),
+    "asphalt":  dict(rough=0.9, metal=0.0, bump=0.3, var=0.18, rv=0.15, pat="speckle"),
+    "concrete": dict(rough=0.85, metal=0.0, bump=0.18, var=0.12, rv=0.15, pat="concrete"),
+    "stone":    dict(rough=0.85, metal=0.0, bump=0.45, var=0.16, rv=0.2, pat="stone"),
+    "brick":    dict(rough=0.85, metal=0.0, bump=0.4, var=0.2, rv=0.2, pat="bricks"),
+    "dirt":     dict(rough=0.95, metal=0.0, bump=0.4, var=0.22, rv=0.1, pat="stone"),
+    "grass":    dict(rough=0.9, metal=0.0, bump=0.5, var=0.28, rv=0.1, pat="grass"),
+    "foliage":  dict(rough=0.8, metal=0.0, bump=0.7, var=0.3, rv=0.1, pat="foliage"),
+    "fabric":   dict(rough=0.95, metal=0.0, bump=0.12, var=0.08, rv=0.05, pat="fabric", sheen=0.6),
 }
+HINTS = PRESETS  # nama lama
 _mat_cache = {}
 
 
-def detail(nodes, links, color_out, kind, var, bump):
-    """Tambahkan variasi warna & bump prosedural (inti kesan semi-realistis). Return (color_socket, normal_socket)."""
+def _vec(nodes, links, tc, plane_xz=False):
+    """Koordinat objek; untuk bidang datar engine (XZ) dipetakan ke XY agar pola 2D (papan, bata) rebah di lantai."""
+    if not plane_xz:
+        return tc.outputs["Object"]
+    sep = nodes.new("ShaderNodeSeparateXYZ"); links.new(tc.outputs["Object"], sep.inputs[0])
+    cmb = nodes.new("ShaderNodeCombineXYZ")
+    links.new(sep.outputs["X"], cmb.inputs["X"]); links.new(sep.outputs["Z"], cmb.inputs["Y"]); links.new(sep.outputs["Y"], cmb.inputs["Z"])
+    return cmb.outputs[0]
+
+
+def pattern(nodes, links, kind, plane_xz=False):
+    """Pola prosedural → (fac 0..1 untuk warna/bump, mask celah atau None)."""
     tc = nodes.new("ShaderNodeTexCoord")
+    v = _vec(nodes, links, tc, plane_xz)
+    gap = None
     if kind == "wood":
-        tex = nodes.new("ShaderNodeTexWave")
+        tex = nodes.new("ShaderNodeTexWave"); tex.wave_type = "RINGS"
         set_in(tex, "Scale", 3.5); set_in(tex, "Distortion", 6.0); set_in(tex, "Detail", 4.0)
-        tex.wave_type = "RINGS"
-        links.new(tc.outputs["Object"], tex.inputs["Vector"])
-        fac = tex.outputs["Fac"]
-    elif kind == "stone":
+        links.new(v, tex.inputs["Vector"]); fac = tex.outputs["Fac"]
+    elif kind in ("planks", "bricks"):
+        br = nodes.new("ShaderNodeTexBrick")
+        if kind == "planks":
+            set_in(br, "Scale", 1.0); set_in(br, "Brick Width", 1.6); set_in(br, "Row Height", 0.16)
+            set_in(br, "Mortar Size", 0.004); br.offset = 0.37
+        else:
+            set_in(br, "Scale", 1.0); set_in(br, "Brick Width", 0.24); set_in(br, "Row Height", 0.075)
+            set_in(br, "Mortar Size", 0.008)
+        set_in(br, "Color1", (1, 1, 1, 1)); set_in(br, "Color2", (0.55, 0.55, 0.55, 1)); set_in(br, "Mortar", (0, 0, 0, 1))
+        links.new(v, br.inputs["Vector"])
+        grain = nodes.new("ShaderNodeTexWave"); grain.wave_type = "BANDS"
+        set_in(grain, "Scale", 9.0); set_in(grain, "Distortion", 9.0); set_in(grain, "Detail", 3.0)
+        links.new(v, grain.inputs["Vector"])
+        mm = nodes.new("ShaderNodeMath"); mm.operation = "MULTIPLY"
+        bw = nodes.new("ShaderNodeRGBToBW"); links.new(br.outputs["Color"], bw.inputs[0])
+        g2 = nodes.new("ShaderNodeMapRange"); set_in(g2, "To Min", 0.75); set_in(g2, "To Max", 1.0)
+        links.new(grain.outputs["Fac"], g2.inputs["Value"])
+        links.new(bw.outputs[0], mm.inputs[0]); links.new(g2.outputs["Result"] if kind == "planks" else bw.outputs[0], mm.inputs[1])
+        fac = mm.outputs[0]; gap = br.outputs["Fac"]
+    elif kind in ("stone", "foliage"):
         tex = nodes.new("ShaderNodeTexVoronoi")
-        set_in(tex, "Scale", 9.0)
-        links.new(tc.outputs["Object"], tex.inputs["Vector"])
-        fac = tex.outputs["Distance"]
-    elif kind == "grass":
-        tex = nodes.new("ShaderNodeTexNoise")
-        set_in(tex, "Scale", 60.0); set_in(tex, "Detail", 8.0); set_in(tex, "Roughness", 0.7)
-        links.new(tc.outputs["Object"], tex.inputs["Vector"])
-        fac = tex.outputs["Fac"]
-    elif kind == "water":
-        tex = nodes.new("ShaderNodeTexNoise")
-        set_in(tex, "Scale", 3.0); set_in(tex, "Detail", 6.0)
-        links.new(tc.outputs["Object"], tex.inputs["Vector"])
-        fac = tex.outputs["Fac"]
-    elif kind == "foliage":
-        tex = nodes.new("ShaderNodeTexVoronoi")
-        set_in(tex, "Scale", 14.0)
-        links.new(tc.outputs["Object"], tex.inputs["Vector"])
-        fac = tex.outputs["Distance"]
-    elif kind == "fabric":
-        tex = nodes.new("ShaderNodeTexNoise")
-        set_in(tex, "Scale", 220.0); set_in(tex, "Detail", 2.0)
-        links.new(tc.outputs["Object"], tex.inputs["Vector"])
-        fac = tex.outputs["Fac"]
+        set_in(tex, "Scale", 9.0 if kind == "stone" else 14.0)
+        links.new(v, tex.inputs["Vector"]); fac = tex.outputs["Distance"]
+    elif kind == "brushed":  # goresan memanjang (logam brushed)
+        mp = nodes.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1, 1, 80)
+        links.new(v, mp.inputs[0])
+        tex = nodes.new("ShaderNodeTexNoise"); set_in(tex, "Scale", 40.0); set_in(tex, "Detail", 4.0)
+        links.new(mp.outputs[0], tex.inputs["Vector"]); fac = tex.outputs["Fac"]
     else:
         tex = nodes.new("ShaderNodeTexNoise")
-        set_in(tex, "Scale", 14.0); set_in(tex, "Detail", 6.0); set_in(tex, "Roughness", 0.6)
-        links.new(tc.outputs["Object"], tex.inputs["Vector"])
-        fac = tex.outputs["Fac"]
+        sc_, det = {"grass": (60, 8), "water": (2.5, 6), "fabric": (220, 2), "speckle": (140, 3), "concrete": (30, 8)}.get(kind, (14, 6))
+        set_in(tex, "Scale", float(sc_)); set_in(tex, "Detail", float(det)); set_in(tex, "Roughness", 0.65)
+        links.new(v, tex.inputs["Vector"]); fac = tex.outputs["Fac"]
+    return fac, gap
+
+
+def _mul_color(nodes, links, color, fac, lo, hi):
+    rng = nodes.new("ShaderNodeMapRange"); set_in(rng, "To Min", lo); set_in(rng, "To Max", hi)
+    links.new(fac, rng.inputs["Value"])
+    comb = nodes.new("ShaderNodeCombineColor")
+    for k in ("Red", "Green", "Blue"):
+        links.new(rng.outputs["Result"], comb.inputs[k])
+    mix = nodes.new("ShaderNodeMix"); mix.data_type = "RGBA"; mix.blend_type = "MULTIPLY"; mix.inputs[0].default_value = 1.0
+    links.new(color, mix.inputs[6]); links.new(comb.outputs[0], mix.inputs[7])
+    return mix.outputs[2]
+
+
+def detail(nodes, links, color_out, kind, var, bump, plane_xz=False):
+    """Variasi warna & relief prosedural. Return (color_socket, normal_socket, fac)."""
+    fac, gap = pattern(nodes, links, kind, plane_xz)
     col = color_out
     if var > 0 and color_out is not None:
-        mix = nodes.new("ShaderNodeMix"); mix.data_type = "RGBA"; mix.blend_type = "MULTIPLY"
-        rng = nodes.new("ShaderNodeMapRange")
-        set_in(rng, "To Min", 1.0 - var); set_in(rng, "To Max", 1.0 + var * 0.4)
-        links.new(fac, rng.inputs["Value"])
-        mix.inputs[0].default_value = 1.0
-        links.new(color_out, mix.inputs[6])
-        comb = nodes.new("ShaderNodeCombineColor")
-        for k in ("Red", "Green", "Blue"):
-            links.new(rng.outputs["Result"], comb.inputs[k])
-        links.new(comb.outputs[0], mix.inputs[7])
-        col = mix.outputs[2]
+        col = _mul_color(nodes, links, color_out, fac, 1.0 - var, 1.0 + var * 0.4)
+    if gap is not None and col is not None:  # celah papan/nat bata lebih gelap
+        col = _mul_color(nodes, links, col, gap, 1.0, 0.35)
     nrm = None
     if bump > 0:
+        h = fac
+        if gap is not None:
+            mx = nodes.new("ShaderNodeMath"); mx.operation = "SUBTRACT"
+            links.new(fac, mx.inputs[0]); links.new(gap, mx.inputs[1]); h = mx.outputs[0]
         b = nodes.new("ShaderNodeBump")
         set_in(b, "Strength", bump); set_in(b, "Distance", 0.02)
-        links.new(fac, b.inputs["Height"])
+        links.new(h, b.inputs["Height"])
         nrm = b.outputs["Normal"]
-    return col, nrm
+    return col, nrm, fac
+
+
+def rough_var(nodes, links, p, base, rv):
+    """Roughness tidak seragam (noise halus) → pantulan terlihat seperti benda nyata, bukan plastik CG."""
+    if rv <= 0:
+        set_in(p, "Roughness", base); return
+    tc = nodes.new("ShaderNodeTexCoord")
+    nz = nodes.new("ShaderNodeTexNoise"); set_in(nz, "Scale", 6.0); set_in(nz, "Detail", 10.0); set_in(nz, "Roughness", 0.7)
+    links.new(tc.outputs["Object"], nz.inputs["Vector"])
+    rng = nodes.new("ShaderNodeMapRange")
+    set_in(rng, "To Min", max(0.0, base * (1 - rv))); set_in(rng, "To Max", min(1.0, base * (1 + rv) + 0.02))
+    links.new(nz.outputs["Fac"], rng.inputs["Value"])
+    links.new(rng.outputs["Result"], p.inputs["Roughness"])
 
 
 def with_ao(nodes, links, color_sock, amount=None):
@@ -245,27 +297,48 @@ def with_ao(nodes, links, color_sock, amount=None):
     ao.inputs["Distance"].default_value = float(OPTS.get("aoDistance", 0.5))
     if hasattr(ao, "samples"):
         ao.samples = 8
-    mixf = nodes.new("ShaderNodeMapRange")
-    set_in(mixf, "To Min", 1.0 - amount); set_in(mixf, "To Max", 1.0)
-    links.new(ao.outputs["AO"], mixf.inputs["Value"])
-    mul = nodes.new("ShaderNodeMix"); mul.data_type = "RGBA"; mul.blend_type = "MULTIPLY"; mul.inputs[0].default_value = 1.0
-    links.new(color_sock, mul.inputs[6])
-    comb = nodes.new("ShaderNodeCombineColor")
-    for k in ("Red", "Green", "Blue"):
-        links.new(mixf.outputs["Result"], comb.inputs[k])
-    links.new(comb.outputs[0], mul.inputs[7])
-    return mul.outputs[2]
+    return _mul_color(nodes, links, color_sock, ao.outputs["AO"], 1.0 - amount, 1.0)
+
+
+def pbr(nodes, links, p, pr, color_sock, plane_xz=False, rough=None, metal=None):
+    """Isi Principled BSDF dari preset: warna+detail+AO, roughness bervariasi, metal, coat, flake, kaca, sheen."""
+    det = float(OPTS.get("detail", 1.0))
+    col, nrm, fac = detail(nodes, links, color_sock, pr["pat"], pr["var"], pr["bump"] * det, plane_xz)
+    links.new(with_ao(nodes, links, col), p.inputs["Base Color"])
+    rough_var(nodes, links, p, float(rough if rough is not None else pr["rough"]), pr.get("rv", 0))
+    set_in(p, "Metallic", float(metal if metal is not None else pr["metal"]))
+    if pr.get("flake"):  # serpih metalik kecil di bawah lapisan bening
+        tc = nodes.new("ShaderNodeTexCoord")
+        vo = nodes.new("ShaderNodeTexVoronoi"); set_in(vo, "Scale", 900.0)
+        links.new(tc.outputs["Object"], vo.inputs["Vector"])
+        fb = nodes.new("ShaderNodeBump"); set_in(fb, "Strength", pr["flake"]); set_in(fb, "Distance", 0.001)
+        links.new(vo.outputs["Distance"], fb.inputs["Height"])
+        nrm = fb.outputs["Normal"]
+    if nrm is not None:
+        links.new(nrm, p.inputs["Normal"])
+    if pr.get("coat"):
+        set_in(p, "Coat Weight", pr["coat"]); set_in(p, "Coat Roughness", pr.get("coatRough", 0.05))
+    if pr.get("aniso"):
+        set_in(p, "Anisotropic", pr["aniso"])
+    if pr.get("trans"):
+        set_in(p, "Transmission Weight", pr["trans"]); set_in(p, "IOR", pr.get("ior", 1.45))
+    if pr.get("sheen"):
+        set_in(p, "Sheen Weight", pr["sheen"])
+    set_in(p, "Specular IOR Level", 0.5)
+    return fac
 
 
 def make_surface_mat(o):
-    """Material mesh: vertex color (warna face dari engine) + detail prosedural sesuai hint."""
+    """Material mesh: vertex color (warna face dari engine) + preset PBR sesuai hint."""
     hint = o.get("mat")
-    if hint not in HINTS:
+    if hint not in PRESETS:
         hint = None
+    pr = PRESETS[hint]
     em = o.get("emissive") or o.get("mat") == "emissive"
     glow = o.get("glow")
     op = float(o.get("opacity", 1))
-    key = ("surf", hint, em, glow, round(op, 3), bool(o.get("doubleSided")), o.get("rough"), o.get("metal"))
+    flat = o.get("shape") in ("plane", "wall")
+    key = ("surf", hint, em, glow, round(op, 3), bool(o.get("doubleSided")), o.get("rough"), o.get("metal"), flat)
     if key in _mat_cache:
         return _mat_cache[key]
     mat = bpy.data.materials.new(f"surf_{hint or 'std'}_{len(_mat_cache)}")
@@ -278,19 +351,12 @@ def make_surface_mat(o):
         e.inputs["Strength"].default_value = float(glow or 1.6)
         shader = e.outputs[0]
     else:
-        rough, metal, bump, var, kind = HINTS[hint]
         p = principled(nodes)
-        col, nrm = detail(nodes, links, attr.outputs["Color"], kind, var, bump * float(OPTS.get("detail", 1.0)))
-        links.new(with_ao(nodes, links, col), p.inputs["Base Color"])
-        if nrm is not None:
-            links.new(nrm, p.inputs["Normal"])
-        set_in(p, "Roughness", float(o.get("rough") if o.get("rough") is not None else rough))
-        set_in(p, "Metallic", float(o.get("metal") if o.get("metal") is not None else metal))
-        if kind == "glass":
-            set_in(p, "Transmission Weight", 1.0); set_in(p, "IOR", 1.45)
-            op = min(op, 0.35)
-        if kind == "fabric":
-            set_in(p, "Sheen Weight", 0.5)
+        pbr(nodes, links, p, pr, attr.outputs["Color"], plane_xz=flat and o.get("shape") == "plane", rough=o.get("rough"), metal=o.get("metal"))
+        if pr.get("trans"):
+            op = min(op, 0.6)  # cadangan bila raytracing mati (kualitas draft)
+            if hasattr(mat, "use_raytrace_refraction"):
+                mat.use_raytrace_refraction = True
         if glow:
             links.new(attr.outputs["Color"], sock(p, "Emission Color"))
             set_in(p, "Emission Strength", float(glow))
@@ -301,7 +367,7 @@ def make_surface_mat(o):
         links.new(tr.outputs[0], mx.inputs[1]); links.new(shader, mx.inputs[2])
         shader = mx.outputs[0]
     links.new(shader, out.inputs["Surface"])
-    mat_common(mat, o.get("doubleSided", False) or op < 1, blend=op < 1)
+    mat_common(mat, o.get("doubleSided", False) or op < 1, blend=False)
     _mat_cache[key] = mat
     return mat
 
@@ -333,9 +399,10 @@ def make_textured_mat(o, key):
         shader = e.outputs[0]
     else:
         p = principled(nodes)
-        rough, metal, bump, var, kind = HINTS.get(hint if hint in HINTS else None)
+        pr = PRESETS.get(hint if hint in PRESETS else None)
+        rough, metal = pr["rough"], pr["metal"]
         # variasi halus (plester/cat tidak rata) + AO → tidak terlihat seperti cetakan datar
-        col, _ = detail(nodes, links, it.outputs["Color"], "noise", 0.07, 0)
+        col, _, _ = detail(nodes, links, it.outputs["Color"], "noise", 0.07, 0)
         links.new(with_ao(nodes, links, col), p.inputs["Base Color"])
         set_in(p, "Roughness", float(o.get("rough") or (0.7 if hint is None else rough)))
         set_in(p, "Metallic", float(o.get("metal") or metal))
@@ -346,7 +413,7 @@ def make_textured_mat(o, key):
         set_in(b, "Distance", 0.01)
         links.new(bw.outputs[0], b.inputs["Height"])
         # sedikit noise halus agar tidak terlihat seperti cetakan datar
-        _, nrm = detail(nodes, links, None, "noise", 0, 0.12)
+        _, nrm, _ = detail(nodes, links, None, "noise", 0, 0.12)
         if nrm is not None:
             links.new(nrm, b.inputs["Normal"])
         links.new(b.outputs["Normal"], p.inputs["Normal"])
@@ -415,8 +482,14 @@ def auto_hint(o):
         return "grass"
     if o.get("shape") == "sphere" and green:
         return "foliage"
-    if 15 <= h <= 45 and sat > 0.3 and v < 0.8 and o.get("shape") in ("box", "cylinder", "extrude", "plane", "custom"):
-        return "wood"
+    flat_floor = o.get("shape") == "plane" and not o.get("decal")
+    if 15 <= h <= 45 and sat > 0.3 and v < 0.8:
+        if flat_floor:
+            return "planks"
+        if o.get("shape") in ("box", "cylinder", "extrude", "custom"):
+            return "wood"
+    if flat_floor and o.get("layer") == 0 and sat < 0.15:
+        return "asphalt" if v < 0.38 else "concrete"
     return None
 
 
@@ -471,11 +544,20 @@ def grass_blade(color):
     return ob
 
 
+GRASS_PENDING = []
+
+
 def add_grass(ob, o):
-    """Rumput 3D (Geometry Nodes) di sekitar pusat lantai rumput: helai acak dengan variasi tinggi & warna."""
+    """Dicatat dulu; rumput dibuat setelah frame pertama diterapkan (posisi semua benda sudah diketahui)."""
+    if OPTS.get("grass", True) is not False:
+        GRASS_PENDING.append((ob, o))
+
+
+def build_grass(ob, o):
+    """Rumput 3D: titik acak di sekitar pusat lantai rumput, TIDAK di bawah benda yang menapak tanah (jalan, dek,
+    rumah, mobil…), lalu helai di-instance (Geometry Nodes) dengan variasi arah, tinggi & warna."""
+    import random
     g = OPTS.get("grass", True)
-    if g is False:
-        return
     g = g if isinstance(g, dict) else {}
     vs = o["mesh"]["verts"]
     ex = max(v[0] for v in vs) - min(v[0] for v in vs)
@@ -484,43 +566,49 @@ def add_grass(ob, o):
     sx, sz = min(ex, 2 * R), min(ez, 2 * R)
     dens = float(g.get("density", {"draft": 120, "normal": 260, "high": 450}.get(Q, 260)))
     dens = min(dens, 250000 / max(1, sx * sz))
+    mw = ob.matrix_world.copy()
+    gz = (mw @ Vector((0, 0, 0))).z
+    rects = []
+    for oid, o2 in OBJS.items():
+        if o2 is ob or o2.type != "MESH" or o2.hide_render or oid in BOARDS:
+            continue
+        cs = [o2.matrix_world @ Vector(c) for c in o2.bound_box]
+        zmin, zmax = min(c.z for c in cs), max(c.z for c in cs)
+        if zmin < gz + 0.35 and zmax > gz - 0.02:
+            rects.append((min(c.x for c in cs) - 0.03, max(c.x for c in cs) + 0.03, min(c.y for c in cs) - 0.03, max(c.y for c in cs) + 0.03))
+    rnd = random.Random(int(g.get("seed", 7)))
+    pts = []
+    for _ in range(int(dens * sx * sz)):
+        x, z = (rnd.random() - 0.5) * sx, (rnd.random() - 0.5) * sz
+        w = mw @ Vector((x, 0, z))
+        if any(r[0] <= w.x <= r[1] and r[2] <= w.y <= r[3] for r in rects):
+            continue
+        pts.append((x, 0.0, z))
+    me = bpy.data.meshes.new("grass_pts"); me.from_pydata(pts, [], []); me.update()
+    gob = new_obj("grass", me); gob.matrix_world = mw
     blade = grass_blade(o.get("color") or "#5fa040")
     ng = bpy.data.node_groups.new("grass", "GeometryNodeTree")
     ng.interface.new_socket("Geometry", in_out="INPUT", socket_type="NodeSocketGeometry")
     ng.interface.new_socket("Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
     N, L = ng.nodes, ng.links
     gi = N.new("NodeGroupInput"); go = N.new("NodeGroupOutput")
-    grid = N.new("GeometryNodeMeshGrid")
-    grid.inputs["Size X"].default_value = sx; grid.inputs["Size Y"].default_value = sz
-    grid.inputs["Vertices X"].default_value = 24; grid.inputs["Vertices Y"].default_value = 24
-    tr = N.new("GeometryNodeTransform")
-    tr.inputs["Rotation"].default_value = (math.radians(-90), 0, 0)
-    L.new(grid.outputs["Mesh"], tr.inputs["Geometry"])
-    dist = N.new("GeometryNodeDistributePointsOnFaces")
-    dist.inputs["Density"].default_value = dens
-    L.new(tr.outputs["Geometry"], dist.inputs["Mesh"])
     oi = N.new("GeometryNodeObjectInfo"); oi.inputs["Object"].default_value = blade
-    rr = N.new("FunctionNodeRandomValue"); rr.data_type = "FLOAT_VECTOR"
-    rr.inputs["Min"].default_value = (-0.25, 0, -0.25); rr.inputs["Max"].default_value = (0.25, 6.283, 0.25)
-    rs = N.new("FunctionNodeRandomValue"); rs.data_type = "FLOAT_VECTOR"
     hgt = float(g.get("height", 0.22))
-    rs.inputs["Min"].default_value = (0.7, hgt * 0.45, 0.7); rs.inputs["Max"].default_value = (1.4, hgt * 1.25, 1.4)
-    # kumpulan input "Min"/"Max" bertipe vektor bisa bukan yang pertama — set yang bertipe VECTOR
+    rr = N.new("FunctionNodeRandomValue"); rr.data_type = "FLOAT_VECTOR"
+    rs = N.new("FunctionNodeRandomValue"); rs.data_type = "FLOAT_VECTOR"
     for node, lo, hi in ((rr, (-0.25, 0, -0.25), (0.25, 6.283, 0.25)), (rs, (0.7, hgt * 0.45, 0.7), (1.4, hgt * 1.25, 1.4))):
         for sck in node.inputs:
             if sck.name == "Min" and sck.type == "VECTOR": sck.default_value = lo
             if sck.name == "Max" and sck.type == "VECTOR": sck.default_value = hi
     iop = N.new("GeometryNodeInstanceOnPoints")
-    L.new(dist.outputs["Points"], iop.inputs["Points"])
+    L.new(gi.outputs[0], iop.inputs["Points"])
     L.new(oi.outputs["Geometry"], iop.inputs["Instance"])
     vec_out = lambda n: next(o_ for o_ in n.outputs if o_.type == "VECTOR" and o_.enabled)
     L.new(vec_out(rr), iop.inputs["Rotation"])
     L.new(vec_out(rs), iop.inputs["Scale"])
-    jn = N.new("GeometryNodeJoinGeometry")
-    L.new(gi.outputs[0], jn.inputs[0]); L.new(iop.outputs[0], jn.inputs[0])
-    L.new(jn.outputs[0], go.inputs[0])
-    md = ob.modifiers.new("grass", "NODES"); md.node_group = ng
-    log(f"rumput 3D: {sx:.0f}×{sz:.0f} m, ±{int(dens * sx * sz)} helai")
+    L.new(iop.outputs[0], go.inputs[0])
+    md = gob.modifiers.new("grass", "NODES"); md.node_group = ng
+    log(f"rumput 3D: {sx:.0f}×{sz:.0f} m, {len(pts)} helai ({len(rects)} area benda dikosongkan)")
 
 
 def build_mesh(o):
@@ -616,6 +704,8 @@ def glow_mat(color, strength):
     return mat
 
 
+WORLD = {}      # node lingkungan (diperbarui dari gambar langit bila langit = fungsi)
+BOARDS = set()  # id papan karakter/sprite (bukan benda padat)
 TEXNODES = {}   # id → node gambar (papan & tekstur beranimasi)
 OBJS = {}       # id → object blender
 EXTRA = {}      # id → objek pendamping (blob, glow)
@@ -636,7 +726,7 @@ def build_world_objects():
             me = plane.copy(); me.materials.append(mat)
             ob = new_obj(o["name"] or o["id"], me)
             ob.visible_shadow = bool(o.get("shadow", True))
-            OBJS[o["id"]] = ob; TEXNODES[o["id"]] = node
+            OBJS[o["id"]] = ob; TEXNODES[o["id"]] = node; BOARDS.add(o["id"])
             if o.get("shadow", True):
                 bm = bpy.data.meshes.new("blob")
                 n = 32
@@ -653,7 +743,7 @@ def build_world_objects():
             me = plane.copy(); me.materials.append(mat)
             ob = new_obj(o["name"] or o["id"], me)
             ob.visible_shadow = bool(o.get("castShadow"))
-            OBJS[o["id"]] = ob; TEXNODES[o["id"]] = node
+            OBJS[o["id"]] = ob; TEXNODES[o["id"]] = node; BOARDS.add(o["id"])
         elif t == "light":
             ld = bpy.data.lights.new(o["id"], "POINT")
             ld.color = hex_rgb(o["color"])
@@ -695,15 +785,41 @@ def setup_world_light():
     nt, nodes, links = nodes_of(w)
     out = nodes.new("ShaderNodeOutputWorld")
     lp = nodes.new("ShaderNodeLightPath")
+    # Lingkungan PANTUL & cahaya langit (bukan warna rata): zenit → horizon → tanah + pendar di arah matahari.
+    # Inilah yang membuat logam, cat mobil, kaca & air memantulkan "dunia" seperti di referensi.
     sky = ENV.get("sky")
     if isinstance(sky, dict):
         top, bot = hex_rgb(sky.get("top")), hex_rgb(sky.get("bottom"))
-        amb = tuple(0.55 * a + 0.45 * b for a, b in zip(top, bot))
     else:
-        amb = (0.45, 0.52, 0.62)
+        top, bot = (0.05, 0.07, 0.16), (0.16, 0.18, 0.26)  # diperbarui dari gambar langit pada frame pertama
+    gnd = OPTS.get("groundColor")
+    gnd = hex_rgb(gnd) if gnd else tuple(0.25 * c for c in bot)
+    gen = nodes.new("ShaderNodeTexCoord")
+    sep = nodes.new("ShaderNodeSeparateXYZ"); links.new(gen.outputs["Generated"], sep.inputs[0])
+    up = nodes.new("ShaderNodeMapRange"); set_in(up, "From Min", 0.0); set_in(up, "From Max", 0.6)
+    links.new(sep.outputs["Z"], up.inputs["Value"])
+    sky_mix = nodes.new("ShaderNodeMix"); sky_mix.data_type = "RGBA"
+    links.new(up.outputs["Result"], sky_mix.inputs[0])
+    sky_mix.inputs[6].default_value = (*bot, 1); sky_mix.inputs[7].default_value = (*top, 1)
+    hz = nodes.new("ShaderNodeMapRange"); set_in(hz, "From Min", -0.04); set_in(hz, "From Max", 0.01)
+    links.new(sep.outputs["Z"], hz.inputs["Value"])
+    env_mix = nodes.new("ShaderNodeMix"); env_mix.data_type = "RGBA"
+    links.new(hz.outputs["Result"], env_mix.inputs[0])
+    env_mix.inputs[6].default_value = (*gnd, 1); links.new(sky_mix.outputs[2], env_mix.inputs[7])
+    sun_v = (ROOT.to_3x3() @ Vector(ENV.get("sun") or [-0.45, 0.8, 0.4])).normalized()
+    dot = nodes.new("ShaderNodeVectorMath"); dot.operation = "DOT_PRODUCT"
+    links.new(gen.outputs["Generated"], dot.inputs[0]); dot.inputs[1].default_value = tuple(sun_v)
+    sg = nodes.new("ShaderNodeMath"); sg.operation = "POWER"; sg.use_clamp = True
+    mx0 = nodes.new("ShaderNodeMath"); mx0.operation = "MAXIMUM"; mx0.inputs[1].default_value = 0.0
+    links.new(dot.outputs["Value"], mx0.inputs[0]); links.new(mx0.outputs[0], sg.inputs[0]); sg.inputs[1].default_value = 24.0
+    glow_c = nodes.new("ShaderNodeMix"); glow_c.data_type = "RGBA"; glow_c.blend_type = "ADD"
+    links.new(sg.outputs[0], glow_c.inputs[0]); links.new(env_mix.outputs[2], glow_c.inputs[6])
+    glow_c.inputs[7].default_value = (*hex_rgb(ENV.get("lightColor", "#ffffff")), 1)
     amb_bg = nodes.new("ShaderNodeBackground")
-    amb_bg.inputs["Color"].default_value = (*amb, 1)
-    amb_bg.inputs["Strength"].default_value = float(ENV.get("ambient", 0.55)) * float(OPTS.get("ambient", 1.1))
+    links.new(glow_c.outputs[2], amb_bg.inputs["Color"])
+    amb_bg.inputs["Strength"].default_value = float(ENV.get("ambient", 0.55)) * float(OPTS.get("ambient", 1.6))
+    WORLD["sky_mix"], WORLD["ground"] = sky_mix, env_mix
+    WORLD["from_image"] = not isinstance(sky, dict) and not OPTS.get("groundColor")
     tc = nodes.new("ShaderNodeTexCoord")
     it = nodes.new("ShaderNodeTexImage"); it.extension = "EXTEND"
     links.new(tc.outputs["Window"], it.inputs[0])
@@ -813,6 +929,21 @@ def set_image(oid, key):
     old = CUR_IMG.get(oid)
     node.image = load_img(key)
     CUR_IMG[oid] = key
+    if oid == "__sky" and WORLD.get("from_image") and not WORLD.get("done"):
+        try:  # warna zenit & horizon dari gambar langit (langit malam/kustom)
+            im = node.image; w_, h_ = im.size; px = list(im.pixels[:])
+            def avg(y0, y1):
+                acc = [0.0, 0.0, 0.0]; n = 0
+                for y in range(int(y0 * h_), max(int(y0 * h_) + 1, int(y1 * h_))):
+                    for x in range(0, w_, 8):
+                        i = (y * w_ + x) * 4; acc[0] += px[i]; acc[1] += px[i + 1]; acc[2] += px[i + 2]; n += 1
+                return [a / max(1, n) for a in acc]
+            topc, botc = avg(0.88, 0.98), avg(0.45, 0.55)  # piksel Blender: baris 0 = bawah gambar
+            WORLD["sky_mix"].inputs[6].default_value = (*botc, 1); WORLD["sky_mix"].inputs[7].default_value = (*topc, 1)
+            WORLD["ground"].inputs[6].default_value = (*[0.25 * c for c in botc], 1)
+        except Exception as e:
+            log("warna langit dilewati:", e)
+        WORLD["done"] = True
     if old and old not in CUR_IMG.values() and old in IMAGES:
         bpy.data.images.remove(IMAGES.pop(old))
 
@@ -874,6 +1005,13 @@ def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     frames = DUMP["frames"]
     log(f"adegan siap ({len(ST['objects'])} objek) dalam {time.time() - t0:.1f}s, render {len(frames)} frame [{Q}]")
+    if frames and GRASS_PENDING:  # posisi benda diketahui dari frame pertama → rumput menghindari jalan/dek/rumah
+        apply_frame(frames[0], cam)
+        for ob_, o_ in GRASS_PENDING:
+            try:
+                build_grass(ob_, o_)
+            except Exception as e:
+                log("rumput dilewati:", e)
     for k, fr in enumerate(frames):
         tf = time.time()
         apply_frame(fr, cam)

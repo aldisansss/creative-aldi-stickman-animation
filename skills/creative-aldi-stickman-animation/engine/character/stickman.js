@@ -66,23 +66,69 @@ export const POSES = {
   lieDown: P({ armR: [170, 0], armL: [-170, 0], legR: [2, 0], legL: [-2, 0] }),
 };
 
-// Pose prosedural (bergantung waktu)
-export function proceduralPose(name, t, speed = 1) {
+// ---------------- Gait (jalan/lari) berbasis fisika ----------------
+// Telapak kaki yang menapak DIAM di tanah (tidak meluncur), kaki ayun diangkat lalu diletakkan di depan, pinggul
+// naik-turun seperti bandul terbalik (tertinggi saat kaki tumpu tegak), sudut lutut dihitung dengan IK 2 ruas.
+// Satuan: tinggi karakter = 1. Fase langkah idealnya dihitung dari JARAK TEMPUH (controller.js) → langkah selalu
+// sesuai kecepatan pindah karakter.
+const LEG_T = 0.19, LEG_S = 0.18, LEG = LEG_T + LEG_S; // = DEFAULT_STYLE.thigh + shin
+export const GAIT = {
+  walk: { step: 0.30, stance: 0.5, lift: 0.07, reach: 0.985, arm: 22, elbow: 12, lean: 4 },
+  run: { step: 0.40, stance: 0.34, lift: 0.17, reach: 0.93, arm: 52, elbow: 85, lean: 13, hop: 0.03 },
+};
+/** Jarak tempuh satu siklus langkah penuh (kiri+kanan) untuk tinggi karakter `height`. */
+export function gaitStride(name, height = 1) {
+  const g = GAIT[name]; if (!g) return 0;
+  return (name === 'walk' ? 2 * g.step : g.step / g.stance) * height;
+}
+function legIK(fx, fy) {
+  const d = Math.max(1e-4, Math.min(Math.hypot(fx, fy), LEG * 0.9995));
+  const phi = Math.atan2(fx, fy);
+  const al = Math.acos(Math.max(-1, Math.min(1, (LEG_T * LEG_T + d * d - LEG_S * LEG_S) / (2 * LEG_T * d))));
+  const a1 = phi + al; // lutut ke depan
+  const kx = Math.sin(a1) * LEG_T, ky = Math.cos(a1) * LEG_T;
+  const b = Math.atan2(fx - kx, fy - ky);
+  return [(a1 * 180) / Math.PI, ((b - a1) * 180) / Math.PI];
+}
+const smooth = (u) => u * u * (3 - 2 * u);
+function footAt(g, q) { // q = fase kaki 0..1 (0 = mulai menapak)
+  if (q < g.stance) return { x: g.step / 2 - g.step * (q / g.stance), lift: 0, stance: true };
+  const u = (q - g.stance) / (1 - g.stance);
+  return { x: -g.step / 2 + g.step * smooth(u), lift: g.lift * Math.sin(Math.PI * u), stance: false, u };
+}
+export function gaitPose(name, phase) {
+  const g = GAIT[name];
+  const p = ((phase % 1) + 1) % 1;
+  const R = footAt(g, p), L = footAt(g, (p + 0.5) % 1);
+  const Lr = LEG * g.reach;
+  let hip;
+  const st = [R, L].filter((f) => f.stance);
+  if (st.length) hip = Math.min(...st.map((f) => Math.sqrt(Math.max(0, Lr * Lr - f.x * f.x))));
+  else { // fase melayang (lari): lintasan parabola di atas tinggi saat lepas landas
+    const h0 = Math.sqrt(Lr * Lr - (g.step / 2) ** 2);
+    const fq = ((p % 0.5) - g.stance) / (0.5 - g.stance);
+    hip = h0 + (g.hop || 0) * Math.sin(Math.PI * Math.max(0, Math.min(1, fq)));
+  }
+  const half = g.step / 2;
+  return P({
+    legR: legIK(R.x, hip - R.lift), legL: legIK(L.x, hip - L.lift),
+    armR: [-(R.x / half) * g.arm, g.elbow], armL: [-(L.x / half) * g.arm, name === 'run' ? g.elbow : -g.elbow],
+    bodyY: LEG - hip, lean: g.lean, headTilt: (hip - Lr) * 30,
+  });
+}
+
+/** Koreksi kontak tanah: geser bodyY agar telapak TERENDAH tepat di tanah (dipakai saat blend dari/ke jalan/lari). */
+export function groundPose(p) {
+  const D = Math.PI / 180;
+  const fy = (a) => Math.cos(a[0] * D) * LEG_T + Math.cos((a[0] + a[1]) * D) * LEG_S; // jarak pinggul → telapak (ke bawah)
+  const low = -LEG + (p.bodyY || 0) + Math.max(fy(p.legR), fy(p.legL));
+  return { ...p, bodyY: (p.bodyY || 0) - low };
+}
+
+// Pose prosedural (bergantung waktu). phase (opsional, siklus) = fase langkah dari jarak tempuh (controller).
+export function proceduralPose(name, t, speed = 1, phase = null) {
   const ph = t * speed * Math.PI * 2;
-  if (name === 'walk') {
-    const s = Math.sin(ph), c = Math.cos(ph);
-    return P({
-      legR: [s * 26, Math.max(0, -c) * -38], legL: [-s * 26, Math.max(0, c) * -38],
-      armR: [-s * 22, 12], armL: [s * 22, -12], bodyY: -Math.abs(Math.sin(ph)) * 0.018 + 0.01, lean: 3,
-    });
-  }
-  if (name === 'run') {
-    const s = Math.sin(ph), c = Math.cos(ph);
-    return P({
-      legR: [s * 48, -25 - Math.max(0, -c) * 75], legL: [-s * 48, -25 - Math.max(0, c) * 75],
-      armR: [-s * 55, 85], armL: [s * 55, 85], bodyY: -Math.abs(Math.sin(ph)) * 0.04 + 0.03, lean: 14,
-    });
-  }
+  if (name === 'walk' || name === 'run') return gaitPose(name, phase ?? t * speed);
   if (name === 'talk') {
     return P({ armR: [28 + Math.sin(ph * 0.7) * 22, 40 + Math.sin(ph * 1.3) * 25], armL: [-16, -10], headTilt: Math.sin(ph * 0.5) * 4 });
   }

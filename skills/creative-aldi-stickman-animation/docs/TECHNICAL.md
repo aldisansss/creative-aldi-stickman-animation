@@ -103,13 +103,26 @@ runtime.js (backend 'blender'): prepare(t) memuat f<frame>.jpg → overlay, tran
   Papan memberi bayangan nyata (alpha) + blob kontak di kaki.
 - Kamera: fov vertikal (`sensor_fit VERTICAL`), DOF fokus = jarak ke `target`. Langit = gambar kanvas di sinar kamera
   (koordinat Window); pencahayaan ambient = warna rata-rata langit × `ambient`.
-- Material: vertex color per face (warna engine) + detail prosedural sesuai hint + AO + bevel; tekstur kanvas + bump dari kecerahan.
+- Material: vertex color per face (warna engine) + preset PBR sesuai hint (`PRESETS`: roughness bervariasi, clearcoat +
+  serpih metalik cat mobil, logam brushed anisotropik, kaca/air raytraced, pola papan/bata/aspal) + AO + bevel;
+  tekstur kanvas + bump dari kecerahan.
+- Lingkungan pantul: world shader = gradasi zenit→horizon→tanah + pendar arah matahari (untuk sinar NON-kamera);
+  sinar kamera melihat gambar langit kanvas. Langit berupa fungsi → warna zenit/horizon diambil dari gambarnya.
+- Rumput 3D: titik dibuat di Python setelah frame pertama diterapkan, dibuang bila di bawah jejak benda yang menapak
+  tanah (bounding box dunia), lalu helai di-instance lewat Geometry Nodes.
 - Cache: hash (file adegan + `scenes/lib` + engine + `blender_render.py` + resolusi + kualitas + opsi) di `blender.json`;
   frame yang sudah ada tidak dirender ulang (resume). Hasil di `render/blender/` hanya lapisan 3D (tanpa caption).
 - Deteksi & kelayakan: `blender_bridge.probe_blender(test=True)` (versi ≥ 4.2, uji render Eevee 720p 3 frame,
   tolak GPU software / > 6 dtk/frame) dan `hardware_info()` (GPU, RAM). Hasil uji disimpan di `.blender_probe.json`
   (dipakai `sa.py new` untuk memilih `blender`).
 - Diuji di Blender 5.3 (API compositor node group); kode juga menangani API 4.2–4.5 (`scene.node_tree`, `BLENDER_EEVEE_NEXT`).
+
+## Gerak jalan/lari (fisika)
+`stickman.js` `gaitPose()` — telapak tumpu bergerak linear ke belakang relatif pinggul (diam di dunia), kaki ayun
+diangkat (sinus) & diletakkan di depan (smoothstep), tinggi pinggul = bandul terbalik `sqrt(L² − x²)`, sudut
+pinggul/lutut dari IK 2 ruas; lari punya fase melayang (parabola). `controller.js` menghitung fase dari JARAK TEMPUH
+`move()` (bukan waktu), sehingga irama langkah mengikuti kecepatan (ease-in/out, berhenti). Blend dari/ke jalan/lari
+dikoreksi `groundPose()` agar telapak terendah tetap di tanah. Uji: `sa.py gaittest` (ikut `selftest`).
 
 ## Format data
 - `words.json`: `[{i, text, start, end, estimated?}]` (detik, global).
