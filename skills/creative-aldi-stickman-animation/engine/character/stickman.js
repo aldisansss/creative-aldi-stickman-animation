@@ -165,6 +165,19 @@ function limb(ctx, x, y, a1, a2, l1, l2) {
   return { elbow: [ex, ey], end: [hx, hy] };
 }
 
+/** Seperti limb(), tetapi ruas atas & bawah digambar di konteks berbeda (papan badan vs papan lengan). */
+function limbSplit(cU, cL, x, y, a1, a2, l1, l2, col, lw) {
+  const r1 = deg(a1), r2 = deg(a1 + a2);
+  const ex = x + Math.sin(r1) * l1, ey = y + Math.cos(r1) * l1;
+  const hx = ex + Math.sin(r2) * l2, hy = ey + Math.cos(r2) * l2;
+  if (cU === cL) { cU.strokeStyle = col; cU.lineWidth = lw; cU.beginPath(); cU.moveTo(x, y); cU.lineTo(ex, ey); cU.lineTo(hx, hy); cU.stroke(); }
+  else {
+    cU.strokeStyle = col; cU.lineWidth = lw; cU.beginPath(); cU.moveTo(x, y); cU.lineTo(ex, ey); cU.stroke();
+    cL.strokeStyle = col; cL.lineWidth = lw; cL.beginPath(); cL.moveTo(ex, ey); cL.lineTo(hx, hy); cL.stroke();
+  }
+  return { elbow: [ex, ey], end: [hx, hy] };
+}
+
 function roundRect(ctx, x, y, w, h, r) {
   r = Math.min(r, w / 2, h / 2);
   ctx.beginPath();
@@ -254,10 +267,12 @@ export function drawStickman(ctx, x, y, size, st = {}) {
       a = [lerpAng(a[0], sol.a1, w), lerpAng(a[1], sol.a2, w)];
       l1 = lerp(l1, sol.l1, w); l2 = lerp(l2, sol.l2, w);
     }
-    const actx = part === 'body' ? mask : realCtx;
-    actx.strokeStyle = S.line; actx.lineWidth = S.lineW;
-    const L = limb(actx, side * shoulderX, shoulderY, a[0], a[1], l1, l2);
-    if (S.hands === 'ball') { actx.fillStyle = S.handColor; actx.beginPath(); actx.arc(L.end[0], L.end[1], 0.026, 0, Math.PI * 2); actx.fill(); }
+    // Saat dipisah (part body/arms): LENGAN ATAS ikut papan badan (di belakang benda yang dipegang/disentuh),
+    // hanya LENGAN BAWAH + tangan di papan lengan (di depan benda). Dulu seluruh lengan di depan → lengan atas
+    // tampak menembus bungkus/kotak yang dipegang.
+    const upCtx = part === 'arms' ? mask : realCtx, loCtx = part === 'body' ? mask : realCtx;
+    const L = limbSplit(upCtx, loCtx, side * shoulderX, shoulderY, a[0], a[1], l1, l2, S.line, S.lineW);
+    if (S.hands === 'ball') { loCtx.fillStyle = S.handColor; loCtx.beginPath(); loCtx.arc(L.end[0], L.end[1], 0.026, 0, Math.PI * 2); loCtx.fill(); }
     return L;
   };
   // back arm first when turned, else draw both after torso
@@ -273,7 +288,7 @@ export function drawStickman(ctx, x, y, size, st = {}) {
     if (S.shirtShade) { // bayangan sel sisi kanan
       ctx.save(); ctx.clip();
       ctx.fillStyle = shade(S.shirt, 0.78);
-      ctx.fillRect(w * 0.18, torsoTop - 0.05, w, S.torsoLen + 0.1);
+      ctx.fillRect(st.flip ? -w * 0.18 - w : w * 0.18, torsoTop - 0.05, w, S.torsoLen + 0.1); // sisi kanan LAYAR
       ctx.restore();
     }
     ctx.lineWidth = S.outlineW; ctx.strokeStyle = S.line; ctx.stroke();
@@ -284,7 +299,7 @@ export function drawStickman(ctx, x, y, size, st = {}) {
     }
     if (S.badge && !back) {
       ctx.fillStyle = S.badge; ctx.beginPath();
-      const bx = w * 0.18 + turn * 0.03, by = torsoTop + 0.1;
+      const bx = (st.flip ? -1 : 1) * w * 0.18 + turn * 0.03, by = torsoTop + 0.1;
       for (let i = 0; i < 10; i++) { const r = i % 2 ? 0.012 : 0.026, an = (i / 10) * Math.PI * 2 - Math.PI / 2; ctx.lineTo(bx + Math.cos(an) * r, by + Math.sin(an) * r); }
       ctx.closePath(); ctx.fill();
     }
@@ -336,6 +351,10 @@ export function drawStickman(ctx, x, y, size, st = {}) {
 function drawHead(ctx, r, S, st) {
   const { turn, back, t } = st;
   const lw = S.outlineW * 1.1;
+  // fl: kompensasi flip → detail asimetris (bayangan, belahan rambut) tetap di sisi LAYAR yang sama
+  const fl = st.flip ? -1 : 1;
+  // b: 0..1 seberapa jauh membelakangi kamera (lihat charView) → wajah memudar, rambut menutup bertahap
+  const b = back ? 1 : Math.max(0, Math.min(1, st.backK || 0));
   // rambut belakang (bob/bun)
   ctx.strokeStyle = S.line; ctx.lineWidth = lw;
   if (S.hair === 'bun') { ctx.fillStyle = S.hairColor; ctx.beginPath(); ctx.arc(-turn * r * 0.5, -r * 1.06, r * 0.32, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
@@ -347,14 +366,19 @@ function drawHead(ctx, r, S, st) {
   // shading sel halus
   ctx.save(); ctx.clip();
   ctx.fillStyle = 'rgba(120,130,160,0.13)';
-  ctx.beginPath(); ctx.ellipse(r * 0.35, r * 0.25, r * 0.9, r * 0.9, 0, 0, Math.PI * 2); ctx.ellipse(r * 0.05, -r * 0.05, r * 1.0, r * 1.0, 0, 0, Math.PI * 2, true); ctx.fill('evenodd');
+  ctx.beginPath(); ctx.ellipse(fl * r * 0.35, r * 0.25, r * 0.9, r * 0.9, 0, 0, Math.PI * 2); ctx.ellipse(fl * r * 0.05, -r * 0.05, r * 1.0, r * 1.0, 0, 0, Math.PI * 2, true); ctx.fill('evenodd');
   ctx.restore();
   headPath(ctx, r, S.headShape); ctx.stroke();
 
-  if (back) { drawHair(ctx, r, S, 0, true, turn, st.seed); drawHat(ctx, r, S, 0, true); return; }
+  if (back) { drawHair(ctx, r, S, 0, true, turn, st.seed, 1, fl); drawHat(ctx, r, S, 0, true); return; }
 
-  const fx = turn * r * 0.42; // pergeseran fitur wajah
-  drawHair(ctx, r, S, fx, false, turn, st.seed); // rambut padat (di bawah alis, di atas dahi)
+  // pergeseran fitur wajah: saat mulai membelakangi, wajah BERGESER keluar tepi kepala (seperti menoleh) & terpotong
+  const fx = turn * r * 0.42 + smoothstep(0, 0.7, b) * r * 0.95;
+  drawHair(ctx, r, S, fx, false, turn, st.seed, b, fl); // rambut padat (di bawah alis, di atas dahi)
+  const fa = 1 - smoothstep(0.45, 0.7, b);
+  if (fa <= 0.01) { drawHat(ctx, r, S, fx, false); return; }
+  ctx.save(); if (fa < 1) { const ga = typeof ctx.globalAlpha === 'number' ? ctx.globalAlpha : 1; ctx.globalAlpha = ga * fa; }
+  if (b > 0) { headPath(ctx, r, S.headShape, 1.02); ctx.clip(); } // fitur yang lewat tepi kepala terpotong
   const ex = r * 0.36 * (1 - Math.abs(turn) * 0.35);
   const e = st.expr || {};
   // blink otomatis deterministik
@@ -363,21 +387,29 @@ function drawHead(ctx, r, S, st) {
   const eyes = blinking ? 'closed' : e.eyes || 'normal';
   ctx.fillStyle = S.line; ctx.strokeStyle = S.line;
   const eyeY = -r * 0.05;
-  const oneEye = Math.abs(turn) > 0.85;
-  const eyeXs = oneEye ? [fx + Math.sign(turn) * r * 0.12] : [fx - ex, fx + ex];
-  for (const exx of eyeXs) drawEye(ctx, exx, eyeY, r, eyes, S, e.look || [0, 0]);
+  // dua mata → satu mata secara BERTAHAP (dulu berganti mendadak di turn 0.85): mata jauh memudar,
+  // mata dekat bergeser ke posisi profil.
+  const sg = Math.sign(turn) || 1, k1 = smoothstep(0.7, 0.95, Math.abs(turn));
+  const nearX = fx + sg * (ex + (r * 0.12 - ex) * k1), farX = fx - sg * ex * (1 - 0.5 * k1);
+  const eyeXs = sg > 0 ? [farX, nearX] : [nearX, farX];
+  const eyeA = sg > 0 ? [1 - k1, 1] : [1, 1 - k1];
+  const ga0 = typeof ctx.globalAlpha === 'number' ? ctx.globalAlpha : 1;
+  const withA = (a, fn) => { if (a <= 0.01) return; ctx.globalAlpha = ga0 * a; fn(); ctx.globalAlpha = ga0; };
+  eyeXs.forEach((exx, i) => withA(eyeA[i], () => drawEye(ctx, exx, eyeY, r, eyes, S, e.look || [0, 0])));
   if (S.glasses) {
     ctx.lineWidth = lw * 0.75;
-    for (const exx of eyeXs) { ctx.beginPath(); ctx.arc(exx, eyeY, r * 0.2, 0, Math.PI * 2); ctx.stroke(); }
-    if (eyeXs.length === 2) { ctx.beginPath(); ctx.moveTo(eyeXs[0] + r * 0.2, eyeY); ctx.lineTo(eyeXs[1] - r * 0.2, eyeY); ctx.stroke(); }
+    eyeXs.forEach((exx, i) => withA(eyeA[i], () => { ctx.beginPath(); ctx.arc(exx, eyeY, r * 0.2, 0, Math.PI * 2); ctx.stroke(); }));
+    withA(1 - k1, () => { ctx.beginPath(); ctx.moveTo(eyeXs[0] + r * 0.2, eyeY); ctx.lineTo(eyeXs[1] - r * 0.2, eyeY); ctx.stroke(); });
   }
-  drawBrows(ctx, eyeXs, eyeY, r, e.brows || (eyes === 'angry' ? 'angry' : null), lw);
-  if (S.cheeks) { ctx.fillStyle = 'rgba(255,120,130,0.35)'; for (const exx of eyeXs) { ctx.beginPath(); ctx.ellipse(exx + (exx < fx ? -r * 0.08 : r * 0.08), eyeY + r * 0.3, r * 0.12, r * 0.07, 0, 0, Math.PI * 2); ctx.fill(); } }
+  const bt = e.brows || (eyes === 'angry' ? 'angry' : null);
+  eyeXs.forEach((exx, i) => withA(eyeA[i], () => drawBrows(ctx, [exx], eyeY, r, bt, lw, i === 0 ? -1 : 1)));
+  if (S.cheeks) { ctx.fillStyle = 'rgba(255,120,130,0.35)'; eyeXs.forEach((exx, i) => withA(eyeA[i], () => { ctx.beginPath(); ctx.ellipse(exx + (i === 0 ? -r * 0.08 : r * 0.08), eyeY + r * 0.3, r * 0.12, r * 0.07, 0, 0, Math.PI * 2); ctx.fill(); })); }
   if (S.beard) drawBeard(ctx, r, S, fx);
   // mulut (bicara = buka/tutup deterministik)
   let mouth = e.mouth || 'flat';
   if (st.talking) { const n = noise1(t * 11, (st.seed || 1) * 3.1); mouth = n > 0.15 ? 'open' : n > -0.35 ? 'talkMid' : 'flat'; }
   drawMouth(ctx, fx, r * 0.42, r, mouth, lw, S);
+  ctx.restore();
   drawHat(ctx, r, S, fx, false);
 }
 
@@ -399,11 +431,11 @@ function drawEye(ctx, x, y, r, type, S, look) {
   }
 }
 
-function drawBrows(ctx, xs, y, r, type, lw) {
+function drawBrows(ctx, xs, y, r, type, lw, side = null) {
   if (!type) return;
   ctx.lineWidth = lw * 0.9;
   for (const x of xs) {
-    const s = xs.length === 2 ? (x === xs[0] ? -1 : 1) : 1;
+    const s = side ?? (xs.length === 2 ? (x === xs[0] ? -1 : 1) : 1);
     ctx.beginPath();
     if (type === 'angry') { ctx.moveTo(x - s * r * 0.13, y - r * 0.24); ctx.lineTo(x + s * r * 0.1, y - r * 0.14); }
     else if (type === 'sad' || type === 'worried') { ctx.moveTo(x - s * r * 0.13, y - r * 0.15); ctx.lineTo(x + s * r * 0.1, y - r * 0.25); }
@@ -518,6 +550,25 @@ export function solveArm(sx, sy, tgt, l1, l2, side) {
   return { a1: best.a1, a2: best.a2, l1: L1, l2: L2 };
 }
 
+/**
+ * Arah hadap karakter relatif kamera → parameter gambar yang KONTINU (tanpa lompatan).
+ * front = cos sudut antara arah hadap & arah ke kamera, side = komponen ke kanan layar.
+ * - turn  : 0 menghadap kamera … 1 profil (tetap 1 saat mulai membelakangi)
+ * - backK : 0..1 seberapa jauh membelakangi kamera (0 = profil atau lebih depan, 1 = membelakangi penuh)
+ *           → fitur wajah memudar & rambut menutup kepala SECARA BERTAHAP (dulu langsung berganti di front < -0.3
+ *             sehingga rambut tiba-tiba "menutupi muka").
+ * - view  : 'back' hanya bila hampir membelakangi penuh (gambar belakang ≈ gambar depan dengan back=1).
+ * - flip  : arah kiri/kanan. Fitur yang tidak simetris (belahan rambut, bayangan, lencana) dikompensasi di drawStickman
+ *           sehingga pergantian flip di sekitar posisi menghadap kamera tidak membuat rambut "lompat".
+ */
+export function charView(front, side) {
+  const phi = Math.atan2(Math.abs(side), front); // 0 depan … π/2 profil … π belakang
+  const back = phi <= Math.PI / 2 ? 0 : Math.min(1, (phi - Math.PI / 2) / (Math.PI / 2 * 0.9));
+  const t0 = Math.min(1, Math.abs(side) * 1.1);
+  const turn = phi <= Math.PI / 2 ? t0 : 1 + (t0 * 0.5 - 1) * smoothstep(0.3, 1, back);
+  return { turn, backK: back, flip: side < 0, view: back >= 0.97 ? 'back' : 'front' };
+}
+
 /** Titik kontur kepala. th = sudut (0 kanan, π/2 bawah — y kanvas ke bawah). */
 export function headPt(r, th, shape = 'bean', k = 1) {
   const c = Math.cos(th), s = Math.sin(th);
@@ -537,20 +588,24 @@ export function headPath(ctx, r, shape = 'bean', k = 1) {
 const smoothstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 /** Garis tumbuh rambut (y relatif r) untuk posisi x — makin kecil y makin tinggi (y kanvas ke bawah). */
-function hairline(style, xr, turn, back, seed, xh = xr) {
-  if (back) return 0.42;
+const BACK_HAIR_Y = 0.5; // garis rambut tampak belakang (tengkuk), relatif r
+function hairline(style, xr, turn, back, seed, xh = xr, b = 0, fl = 1) {
+  if (back) return BACK_HAIR_Y;
   let y;
   const a = Math.abs(xr);
+  const xs = xr * fl; // bingkai LAYAR: belahan & ujung poni tidak membalik saat flip berganti
   if (a < 0.68) y = -0.52 - 0.14 * (a / 0.68) ** 2;
   else y = -0.66 + ((a - 0.68) / 0.3) * 0.62; // cambang turun di sisi kepala
-  if (style === 'side') y += 0.16 * Math.max(-1, Math.min(1, xr * 1.6)) - 0.04;            // poni menyapu ke satu sisi
+  if (style === 'side') y += 0.16 * Math.max(-1, Math.min(1, xs * 1.6)) - 0.04;            // poni menyapu ke satu sisi
   else if (style === 'buzz') y -= 0.08;
   else if (style === 'bob' || style === 'long') y = a < 0.78 ? -0.42 - 0.04 * Math.cos(xr * 9) : -0.42 + (a - 0.78) * 4; // poni rata
-  else if (style !== 'pompadour') y += 0.035 * Math.sin(xr * 10 + seed);                    // ujung poni tidak rata
+  else if (style !== 'pompadour') y += 0.035 * Math.sin(xs * 10 + seed);                    // ujung poni tidak rata
   if (style === 'pompadour') y -= 0.05;
   // bagian BELAKANG kepala (di balik telinga, berlawanan arah hadap) tertutup rambut saat karakter menoleh.
   // xh = posisi relatif PUSAT KEPALA (bukan wajah) → mata & wajah tidak pernah tertutup.
   if (turn) { const q = -xh * Math.sign(turn); y += Math.abs(turn) * (0.4 - y) * smoothstep(0.2, 0.62, q); }
+  // membelakangi kamera: rambut menutup kepala bertahap sampai sama dengan tampak belakang
+  if (b > 0) y += (BACK_HAIR_Y - y) * smoothstep(0, 0.85, b);
   return y;
 }
 
@@ -561,7 +616,7 @@ function hairStyleOf(S) {
 }
 
 /** Rambut padat yang membungkus ubun-ubun, dengan garis tumbuh (poni/cambang) & highlight lembut. */
-function drawHair(ctx, r, S, fx, back, turn = 0, seed = 1) {
+function drawHair(ctx, r, S, fx, back, turn = 0, seed = 1, b = 0, fl = 1) {
   const style = hairStyleOf(S);
   if (!style || style === 'bald' || style === 'none') return;
   if (style === 'strands') { drawStrands(ctx, r, S, fx, back); return; }
@@ -575,11 +630,11 @@ function drawHair(ctx, r, S, fx, back, turn = 0, seed = 1) {
     ctx2.beginPath();
     const N = 96;
     for (let i = 0; i < N; i++) {
-      const th = (i / N) * Math.PI * 2;
+      const th = (i / N) * Math.PI * 2, tn = fl < 0 ? Math.PI - th : th; // tn: tekstur kontur di bingkai layar
       let k = grow;
-      if (style === 'curly') k += 0.05 * Math.cos(th * 13 + sd);
-      if (style === 'messy') k += 0.04 * Math.sin(th * 7 + sd) + 0.03 * Math.sin(th * 17);
-      if (style === 'spiky' && Math.sin(th) < -0.1) k += 0.16 * Math.max(0, Math.sin(th * 11 + sd)) ** 2 * Math.abs(Math.sin(th));
+      if (style === 'curly') k += 0.05 * Math.cos(tn * 13 + sd);
+      if (style === 'messy') k += 0.04 * Math.sin(tn * 7 + sd) + 0.03 * Math.sin(tn * 17);
+      if (style === 'spiky' && Math.sin(th) < -0.1) k += 0.16 * Math.max(0, Math.sin(tn * 11 + sd)) ** 2 * Math.abs(Math.sin(th));
       const p = headPt(r, th, shape, k);
       i ? ctx2.lineTo(p[0], p[1]) : ctx2.moveTo(p[0], p[1]);
     }
@@ -591,7 +646,7 @@ function drawHair(ctx, r, S, fx, back, turn = 0, seed = 1) {
     const x0 = -r * 1.6, x1 = r * 1.6, n = 48;
     for (let i = 0; i <= n; i++) {
       const x = x0 + ((x1 - x0) * i) / n;
-      const y = hairline(style, (x - fx) / r, turn, back, sd, x / r) * r;
+      const y = hairline(style, (x - fx) / r, turn, back, sd, x / r, b, fl) * r;
       i ? ctx2.lineTo(x, y) : ctx2.moveTo(x, y);
     }
     ctx2.lineTo(x1, -r * 2.6); ctx2.lineTo(x0, -r * 2.6); ctx2.closePath();
@@ -607,9 +662,9 @@ function drawHair(ctx, r, S, fx, back, turn = 0, seed = 1) {
   // highlight & bayangan sel
   ctx.save(); outer(ctx); ctx.clip();
   ctx.fillStyle = shade(col, 1.35); ctx.globalAlpha = 0.55;
-  ctx.beginPath(); ctx.ellipse(fx * 0.4 - r * 0.25, -r * 0.82, r * 0.42, r * 0.12, -0.35, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(fx * 0.4 - fl * r * 0.25, -r * 0.82, r * 0.42, r * 0.12, -0.35 * fl, 0, Math.PI * 2); ctx.fill();
   ctx.globalAlpha = 1; ctx.fillStyle = shade(col, 0.75);
-  ctx.beginPath(); ctx.ellipse(r * 0.55, -r * 0.25, r * 0.6, r * 0.8, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(fl * r * 0.55, -r * 0.25, r * 0.6, r * 0.8, 0, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
   ctx.strokeStyle = S.line; ctx.lineWidth = lw; outer(ctx); ctx.stroke();
   ctx.restore();
@@ -618,7 +673,7 @@ function drawHair(ctx, r, S, fx, back, turn = 0, seed = 1) {
   ctx.strokeStyle = S.line; ctx.lineWidth = lw;
   ctx.beginPath();
   for (let i = 0; i <= 48; i++) {
-    const x = -r * 1.6 + (r * 3.2 * i) / 48, y = hairline(style, (x - fx) / r, turn, back, sd, x / r) * r;
+    const x = -r * 1.6 + (r * 3.2 * i) / 48, y = hairline(style, (x - fx) / r, turn, back, sd, x / r, b, fl) * r;
     i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
   }
   ctx.stroke();

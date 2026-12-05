@@ -101,7 +101,8 @@ hero.hold = [
 const box = W.sprite({ size:[0.5,0.4], anchor:'center', draw:(ctx)=>{ /* kardus, bungkus, buku */ } }); // TANPA parent
 W.attach(box, hero, { hand:'both', from: 1.0, to: 3.0 });   // 'R' | 'L' | 'both'
 // 'both': benda di depan perut, kedua tangan di-IK ke TEPI benda (grip default = 42% lebar sprite, atau grip:meter)
-// dan lengan digambar DI DEPAN benda → selalu terlihat memegang, di sudut kamera mana pun.
+// lengan BAWAH + tangan digambar di depan benda, lengan ATAS di belakang benda (ikut papan badan) → selalu terlihat
+// memegang dari samping, di sudut kamera mana pun, tanpa lengan atas menembus benda.
 // (c) MERAIH/MENYENTUH titik di dunia (IK): pena di kertas, tombol, gagang pintu, benda di meja.
 hero.reach([{ hand:'R', target:[0.1, 0.8, -0.95], from: 0, to: 3 }]);                 // titik tetap
 hero.reach([{ hand:'R', target:(t)=>[0.1 + 0.06*Math.sin(t*5), 0.81, -0.95] }]);       // menggores (menggambar)
@@ -121,6 +122,8 @@ Karakter digambar sebagai billboard 2D yang otomatis menghadap kiri/kanan/depan/
 - Papan karakter (Three.js/Blender) otomatis **ditarik ke arah kamera** sejauh `boardPull` (default 0.16 × tinggi) dengan
   ukuran layar identik → papan tidak menembus sandaran kursi/meja/dinding di dekatnya (wajah tidak "muncul-hilang").
   Bayangan tetap dari posisi asli. Atur per karakter: `W.character({ boardPull: 0.4 })` bila karakter sangat dekat benda.
+  Tarikan **otomatis dibatasi** oleh benda padat tepat di depan karakter (meja, konter, kursi): papan berhenti 4 cm sebelum
+  benda itu, jadi badan tetap tertutup meja dengan benar (tidak tampak menembus meja).
 - Target kamera `{ obj: 'id_karakter', offset }` dihitung dari KAKI; pakai `target: karakter` (otomatis setinggi dada) atau tambahkan tinggi dada ke offset (`0.72 × height`).
 - Periksa dengan `sa.py stills <project> t --overview` bila ragu karakter berada di dalam objek lain.
 - Jangan membuat dua benda padat saling menembus (kotak menembus silinder, dsb.). Three.js tetap benar, tetapi Lite3D
@@ -128,6 +131,11 @@ Karakter digambar sebagai billboard 2D yang otomatis menghadap kiri/kanan/depan/
 - Benda tempel di permukaan lengkung (jendela pesawat, retakan, logo di tong) → `mode:'fixed'` + `bend` (lihat tabel primitif).
 
 **Pose**: `idle stand point pointUp wave cheer shrug think handsHips scared surprised laugh sad carry push reach sit crouch sneak facepalm angry holdUp lieDown` + prosedural `walk run talk panic laughHard drill/work` (pakai `speed`). Pose kustom: objek `{armR:[bahu,siku], armL, legR:[pinggul,lutut], legL, lean, headTilt, bodyY, squash}` (derajat).
+
+**Arah hadap & rambut**: arah hadap relatif kamera dihitung oleh `charView()` (stickman.js) — kontinu: menghadap depan →
+profil → membelakangi; wajah bergeser keluar tepi kepala & rambut menutup kepala BERTAHAP, dua mata → satu mata bertahap,
+dan detail asimetris (belahan rambut, bayangan, lencana) tidak membalik saat kamera melintas di depan karakter.
+Tidak perlu menghindari sudut kamera tertentu.
 
 **Ekspresi**: `eyes`: normal, closed, happy, wide, half, dead, star, angry · `mouth`: flat, smile, grin, open, o, frown, smirk, wavy, scream, none · `brows`: angry, sad, worried, raised, flat · `look:[x,y]`.
 

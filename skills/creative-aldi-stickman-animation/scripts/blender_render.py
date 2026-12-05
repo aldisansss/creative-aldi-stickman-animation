@@ -372,7 +372,9 @@ def make_surface_mat(o):
         links.new(tr.outputs[0], mx.inputs[1]); links.new(shader, mx.inputs[2])
         shader = mx.outputs[0]
     links.new(shader, out.inputs["Surface"])
-    mat_common(mat, o.get("doubleSided", False) or op < 1, blend=False)
+    # benda tembus pandang (kaca/air/opacity<1) TIDAK otomatis dua sisi: sisi belakang benda padat (mis. kotak kaca yang
+    # menempel di dinding) berimpit dengan permukaan di belakangnya → z-fighting yang tampak berkedip antar frame.
+    mat_common(mat, o.get("doubleSided", False), blend=False)
     _mat_cache[key] = mat
     return mat
 

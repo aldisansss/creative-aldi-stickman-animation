@@ -1,7 +1,7 @@
 // Backend Three.js (WebGL) untuk World yang sama dengan Lite3D.
 // three.js dimuat dari /vendor/three.module.js (disediakan server render dari engine/vendor/ atau node_modules/three).
 // Jika gagal dimuat, runtime otomatis memakai Lite3D (lihat runtime.js). Status teruji: lihat tests/selftest.py --three.
-import { drawStickman } from '../character/stickman.js';
+import { drawStickman, charView } from '../character/stickman.js';
 import { cameraBasis } from '../camera/camera3d.js';
 import { v3, deg, clamp, hexToRgb } from '../core/math.js';
 import { charBoard } from './world.js';
@@ -326,7 +326,7 @@ function createThree(THREE, outCanvas) {
         if (n.userData.blob) { n.userData.blob.visible = vis; n.userData.blob.position.set(s.pos[0], s.pos[1] + 0.006, s.pos[2]); }
         if (!inView([s.pos[0], s.pos[1] + h * k * 0.5, s.pos[2]], h * k * 0.75)) { prof('karakter', tc0); continue; } // di luar layar
         const yaw = deg(s.yaw || 0), fw = [Math.sin(yaw), 0, Math.cos(yaw)];
-        const front = -v3.dot(fw, f), side = v3.dot(fw, r), view = front < -0.3 ? 'back' : 'front', turn = clamp(Math.abs(side) * 1.1, 0, 1);
+        const V = charView(-v3.dot(fw, f), v3.dot(fw, r));
         // Resolusi kanvas karakter = tinggi tampilnya di layar (+15%). Saat close-up ekstrem (lebih besar dari batas
         // tekstur GPU), hanya BAGIAN papan yang terlihat di layar yang digambar (crop) → tetap tajam.
         const FHc = clamp((h * k * FPX) / depthOf([s.pos[0], s.pos[1] + h * 0.5, s.pos[2]]) * 1.15 * dynF, 256, 16384), FWc = FHc * 0.8;
@@ -352,7 +352,7 @@ function createThree(THREE, outCanvas) {
         const sxc = c.width / (du * FWc), syc = c.height / (db * FHc);
         x.setTransform(sxc, 0, 0, syc, -u0 * FWc * sxc, -(1 - b1) * FHc * syc);
         const sz = FHc * 0.94;
-        const st2 = { ...s, turn: view === 'back' ? turn * 0.5 : turn, flip: side < 0, view };
+        const st2 = { ...s, ...V };
         const split = s.armPull != null && armsN;
         const j = drawStickman(x, FWc / 2, FHc * 0.994, sz, split ? { ...st2, part: 'body' } : st2);
         if (o.ch.extra) o.ch.extra(x, j, s.t, sz);
