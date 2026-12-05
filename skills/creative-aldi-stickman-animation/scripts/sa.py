@@ -2,11 +2,13 @@
 """Creative Aldi Stickman Animation — satu pintu untuk semua perintah.
 
   python sa.py check [--test]                     cek lingkungan (+ uji render nyata)
+  python sa.py blender [--test]                   deteksi Blender + uji render Eevee (kelayakan mode semi-realistis)
   python sa.py selftest [--three]                 uji fondasi teknis lengkap (termasuk uji layer)
   python sa.py layertest [--three] [--keep DIR]    uji akurasi layer/occlusion (lantai, dinding, karakter, silinder)
   python sa.py layercompare [--n 40 --seed 5] [--keep DIR]  uji layer SELURUH layar Lite3D vs Three.js
   python sa.py layerfuzz [--n 60 --seed 1] [--three] [--keep DIR]   uji ACAK layer (raycast) berbagai kondisi
   python sa.py sharptest [--three] [--keep DIR]    uji KETAJAMAN (anti-buram) close-up karakter/poster/dinding
+  python sa.py gaittest                           uji FISIKA jalan/lari (telapak menapak, tidak meluncur)
   python sa.py perftest [--three]                  uji KECEPATAN render adegan berat (cegah perlambatan drastis)
   python sa.py new <nama> --audio a.mp3 [--transcript t.json | --script naskah.txt] [--aspect 9:16 --res 1080p --fps 30 --root DIR]
   python sa.py words <project> --transcript t.json
@@ -51,10 +53,12 @@ def main():
     table = {
         "check": ["check_env.py"], "new": ["new_project.py"], "words": ["timeline.py", "words"],
         "captions": ["timeline.py", "captions"], "show": ["timeline.py", "show"], "build": ["timeline.py", "build"],
-        "align": ["audio_align.py"], "render": ["render.py"], "encode": ["encode.py"], "qc": ["qc.py"], "make": ["make_video.py"],
+        "align": ["audio_align.py"], "blender": ["blender_bridge.py"], "render": ["render.py"], "encode": ["encode.py"], "qc": ["qc.py"], "make": ["make_video.py"],
     }
     if cmd == "selftest":
         sys.exit(subprocess.call([py, str(SKILL / "tests" / "selftest.py"), *rest]))
+    if cmd == "gaittest":
+        sys.exit(subprocess.call([py, str(SKILL / "tests" / "gaittest.py"), *rest]))
     if cmd == "perftest":
         sys.exit(subprocess.call([py, str(SKILL / "tests" / "perftest.py"), *rest]))
     if cmd == "sharptest":

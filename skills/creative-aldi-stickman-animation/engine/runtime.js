@@ -5,6 +5,7 @@ import { Ease, getEase } from './core/easing.js';
 import { track, tween, prog, envelope, pop, shake } from './core/keyframes.js';
 import { createWorld } from './3d/world.js';
 import { createLite3D } from './3d/lite3d.js';
+import { createBlenderExport } from './3d/blender_export.js';
 import { createCamera3D } from './camera/camera3d.js';
 import { createStage2D } from './2d/engine2d.js';
 import { drawStickman, POSES, proceduralPose } from './character/stickman.js';
@@ -70,7 +71,7 @@ function makeContext(sc, cfg, W, H) {
   };
 }
 
-async function buildScene(sc, cfg) {
+async function buildScene(sc, cfg, opts = {}) {
   const W = cfg.width, H = cfg.height;
   const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
   const mod = await import(`${PROJECT}${sc.file}?v=${sc.hash || Date.now()}`);
@@ -85,6 +86,32 @@ async function buildScene(sc, cfg) {
     const hooks = (await mod.default(S)) || {};
     let backend = null;
     const want = sc.backend || cfg.backend3d || 'lite';
+    if (opts.blenderExport) { // hanya ekspor data untuk Blender (scripts/blender_bridge.py), tanpa menggambar
+      inst.exporter = createBlenderExport({ world, cam, hooks, W, H, fps: cfg.fps });
+      return inst;
+    }
+    if (want === 'blender') {
+      // Frame 3D dirender Blender Eevee (scripts/blender_render.py) SEBELUMNYA ke render/blender/<WxH>/<adegan>/f<frame>.jpg.
+      // Di sini frame itu hanya dimuat lalu overlay, transisi, grading & caption tetap digambar oleh runtime ini.
+      const ctx2 = canvas.getContext('2d');
+      let img = null, lite = null;
+      backend = {
+        kind: 'blender',
+        async prepare(t) {
+          if (window.__overview) return;
+          const gi = Math.round((t + sc.start) * cfg.fps);
+          const url = `${PROJECT}render/blender/${W}x${H}/${sc.id}/f${String(gi).padStart(6, '0')}.jpg?v=${sc.hash || ''}`;
+          const im = new Image(); im.src = url;
+          try { await im.decode(); } catch { throw new Error(`Frame Blender belum ada: ${url} — jalankan render lewat sa.py (render/stills/make) agar Blender merendernya dulu`); }
+          img = im;
+        },
+        render(world2, pose, t) {
+          if (window.__overview) { lite = lite || createLite3D(canvas); lite.render(world2, pose, t); return; } // debug tata letak
+          ctx2.drawImage(img, 0, 0, W, H);
+        },
+        dispose() { img = null; if (lite && lite.dispose) lite.dispose(world); },
+      };
+    }
     if (want === 'three' || want === 'auto') {
       const tb = await getThreeBackend();
       if (tb) backend = tb.create(canvas);
@@ -93,6 +120,7 @@ async function buildScene(sc, cfg) {
     if (!backend) backend = createLite3D(canvas);
     inst.backend = backend.kind;
     inst.dispose = () => { if (backend.dispose) backend.dispose(world); };
+    if (backend.prepare) inst.prepare = (t) => backend.prepare(t);
     inst.render = (t) => {
       world.update(t);
       if (hooks.update) hooks.update(t);
@@ -208,9 +236,12 @@ window.__renderTime = async (t) => {
   const local = t - cur.sc.start;
   if (i > 0 && tr.type !== 'cut' && local < (tr.dur || 0.4)) {
     const prev = await inst(i - 1);
+    if (prev.prepare) await prev.prepare(t - prev.sc.start);
+    if (cur.prepare) await cur.prepare(local);
     let q = performance.now(); prev.render(t - prev.sc.start); cur.render(local); PROF('engine', q);
     q = performance.now(); composite(ctx, W, H, prev.canvas, cur.canvas, local / (tr.dur || 0.4), tr); PROF('transisi', q);
   } else {
+    if (cur.prepare) await cur.prepare(local);
     let q = performance.now(); cur.render(local); PROF('engine', q);
     if (PREVIEW) { q = performance.now(); ctx.clearRect(0, 0, W, H); ctx.drawImage(cur.canvas, 0, 0); PROF('salin', q); }
     else { ctx = cur.canvas.getContext('2d'); } // KINERJA: tanpa salin satu layar penuh — frame diambil langsung dari kanvas adegan
@@ -227,3 +258,18 @@ window.__frame = async (i, quality = 0.95) => {
   return (state.out || state.main).toDataURL('image/jpeg', quality);
 };
 window.__state = state;
+
+// ---------- Ekspor ke Blender (dipakai scripts/blender_bridge.py) ----------
+// __blenderOpen(id) membangun adegan dalam mode ekspor → data statis; __blenderFrame(i) → data frame global i.
+window.__blenderOpen = async (id) => {
+  const e = state.scenes.find((x) => x.sc.id === id);
+  if (!e) throw new Error(`adegan ${id} tidak ada`);
+  const ex = await buildScene(e.sc, state.cfg, { blenderExport: true });
+  if (!ex.exporter) throw new Error(`adegan ${id} bukan adegan 3D — Blender hanya untuk mode 3d`);
+  state.blender = { sc: e.sc, ex: ex.exporter };
+  return { ...ex.exporter.static(), opts: (ex.meta && ex.meta.blender) || {} };
+};
+window.__blenderFrame = async (gi) => {
+  const b = state.blender;
+  return b.ex.frame(gi / state.cfg.fps - b.sc.start);
+};

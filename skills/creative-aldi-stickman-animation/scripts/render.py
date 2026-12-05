@@ -21,6 +21,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import blender_bridge  # noqa: E402
 from common import ENGINE, eprint, frame_size, launch_browser, load_json, open_player, save_json, sha_files, start_server  # noqa: E402
 
 CHUNK = 30  # frame per potongan (1 dtk @30fps): progres tersimpan sering → aman bila proses dihentikan
@@ -47,9 +48,15 @@ def clip_hash(project: Path, tl: dict, k: int) -> str:
     files = [project / sc["file"], ENGINE, project / "captions.json", project / "words.json"]
     if k > 0 and sc.get("transition", {}).get("type", "cut") != "cut":
         files.append(project / tl["scenes"][k - 1]["file"])
+    blend = any(blender_bridge.scene_backend(tl, s) == "blender" for s in tl["scenes"][max(0, k - 1):k + 1])
+    if blend:  # frame Blender ikut menentukan isi klip
+        files.append(blender_bridge.RENDER_PY)
+        if (project / "scenes" / "lib").exists():
+            files.append(project / "scenes" / "lib")
     import json
     sig = json.dumps({"sc": sc, "prev": tl["scenes"][k - 1] if k else None, "w": tl["width"], "h": tl["height"], "fps": tl["fps"],
-                      "cap": tl.get("captionStyle"), "grade": tl.get("grade"), "b": tl.get("backend3d")}, sort_keys=True)
+                      "cap": tl.get("captionStyle"), "grade": tl.get("grade"), "b": tl.get("backend3d"),
+                      "bq": blender_bridge.quality(project) if blend else None}, sort_keys=True)
     return sha_files(files, sig)
 
 
@@ -137,6 +144,8 @@ def main():
                 sdir = project / "render" / "stills"; sdir.mkdir(parents=True, exist_ok=True)
                 if a.overview:
                     page.evaluate("() => { window.__overview = {}; }")
+                else:  # adegan backend 'blender': render dulu frame yang dibutuhkan di Blender
+                    blender_bridge.ensure_for_times(page, project, tl, [float(x) for x in a.stills.split(",") if x.strip()])
                 for tt in [float(x) for x in a.stills.split(",") if x.strip()]:
                     r = page.evaluate("t => window.__renderTime(t)", tt)
                     url = page.evaluate("() => (window.__state.out || window.__state.main).toDataURL('image/jpeg', 0.92)")
@@ -161,6 +170,7 @@ def main():
                 if sc["id"] in force:
                     state.get("chunks", {}).pop(sc["id"], None)
                 eprint(f"▶ render {sc['id']} [{sc['start']:.2f}–{sc['end']:.2f}s]")
+                blender_bridge.ensure_for_clip(page, project, tl, k)  # no-op bila bukan backend 'blender'
                 try:
                     clip = render_clip(page, tl, sc, out_dir, h, state, a.quality, logs)
                 except BudgetStop:
