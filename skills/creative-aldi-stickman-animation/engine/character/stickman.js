@@ -12,7 +12,7 @@ export const DEFAULT_STYLE = {
   thigh: 0.19, shin: 0.18,
   line: '#141414',    // warna garis/outline
   lineW: 0.022,       // tebal garis tungkai (relatif tinggi)
-  outlineW: 0.02,     // tebal outline kepala/badan
+  outlineW: 0.012,    // tebal outline kepala/badan (lebih tipis dari garis tungkai agar tidak terlihat berat)
   skin: '#ffffff',    // warna kepala
   body: 'shirt',      // 'shirt' (badan berwarna) | 'stick' (garis klasik)
   shirt: '#2fa39a',
@@ -217,11 +217,13 @@ export function drawStickman(ctx, x, y, size, st = {}) {
   if (Math.abs(turn) > 0.3) { const front = drawArm(-backSide); if (backSide > 0) { aR = aBack; aL = front; } else { aL = aBack; aR = front; } }
   else { aR = drawArm(1); aL = drawArm(-1); }
 
-  // held item callback (digambar di tangan)
-  if (st.hold) {
-    const hand = st.hold.hand === 'L' ? aL : aR;
-    ctx.save(); ctx.translate(hand.end[0], hand.end[1]);
-    st.hold.draw(ctx, { t, u: 1 });
+  // benda di tangan (2D, selalu menempel ke tangan). hold = objek atau ARRAY objek:
+  // { hand:'R'|'L'|'both', draw(ctx,{t,u}), from?, to? }  — 'both' = di tengah kedua tangan; from/to = detik lokal
+  for (const hd of (Array.isArray(st.hold) ? st.hold : st.hold ? [st.hold] : [])) {
+    if ((hd.from != null && t < hd.from) || (hd.to != null && t > hd.to)) continue;
+    const at = hd.hand === 'L' ? aL.end : hd.hand === 'both' ? [(aR.end[0] + aL.end[0]) / 2, (aR.end[1] + aL.end[1]) / 2] : aR.end;
+    ctx.save(); ctx.translate(at[0], at[1]);
+    hd.draw(ctx, { t, u: 1 });
     ctx.restore();
   }
 
@@ -235,11 +237,13 @@ export function drawStickman(ctx, x, y, size, st = {}) {
   ctx.restore(); // lean
 
   ctx.restore();
-  // joints (px, kira-kira; tanpa rotasi lean) untuk menempelkan props
-  const toPx = (p) => [x + (st.flip ? -1 : 1) * p[0] * u, y + (p[1] + hipY) * u * (pose.squash || 1)];
+  // joints (px) untuk menempelkan benda — termasuk rotasi lean badan atas (lengan & kepala ikut condong)
+  const cl = Math.cos(lean), sl = Math.sin(lean);
+  const toPxRaw = (p) => [x + (st.flip ? -1 : 1) * p[0] * u, y + (p[1] + hipY) * u * (pose.squash || 1)];
+  const toPx = (p) => toPxRaw([p[0] * cl - p[1] * sl, p[0] * sl + p[1] * cl]);
   return {
     feet: [x, y],
-    hip: toPx([0, 0]),
+    hip: toPxRaw([0, 0]),
     chest: toPx([0, -S.torsoLen * 0.6]),
     head: toPx([0, -S.torsoLen - hr * 0.82]),
     handR: aR ? toPx(aR.end) : null,

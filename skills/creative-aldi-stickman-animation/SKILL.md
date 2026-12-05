@@ -140,6 +140,11 @@ Ikuti urutan ini. Buat task list agar progres terlihat.
    - Tempelan (poster, jendela, kertas, retakan) = `W.sprite({mode:'fixed'})` dengan `decal: true, parent: <permukaan>`
      dan jarak 1–2 cm dari permukaan; di permukaan bulat tambahkan `bend`. Jangan pakai sprite billboard untuk tempelan.
    - Sprite billboard hanya untuk benda "melayang" yang selalu menghadap kamera (awan, ikon, efek).
+   - **Benda yang dipegang WAJIB menempel ke tangan**: benda kecil → `hero.hold` (2D, digambar di tangan; bisa
+     `hand:'both'`, `from/to`); benda 3D → `W.attach(benda, hero, {hand, from, to})`. JANGAN menaruh benda di
+     koordinat tetap "dekat tangan" — saat pose/kamera berubah benda akan melayang. Pilih pose yang tangannya
+     memegang (`carry`, `holdUp`, `push`, `point`, `reach`). Saat benda diletakkan/dilempar, akhiri `to` lalu buat
+     benda baru di posisi jatuhnya.
    - Cek tata letak dengan `sa.py stills <project> t --overview` sebelum render penuh.
 7. **Atur timeline, gerak karakter, objek, kamera** — sinkronkan dengan `S.at('kata')` / `S.span('frasa')` agar aksi jatuh tepat pada kata yang diucapkan.
 8. **Render** — cek cepat dulu dengan frame diam, lalu render:
