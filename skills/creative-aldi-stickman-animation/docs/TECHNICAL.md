@@ -21,6 +21,7 @@ naskah + audio ─(audio_align.py)──────► words.json              
 | `character/controller.js` | jadwal pose/ekspresi/bicara/posisi/arah hadap berbasis waktu |
 | `3d/world.js` | scene graph netral-backend + generator mesh |
 | `3d/lite3d.js` | renderer 3D software (Canvas 2D): proyeksi perspektif, near-clip, painter's sort berlapis, toon shading 3 pita, outline, bayangan proyeksi (convex hull), tekstur affine, billboard karakter, glow, partikel |
+| `3d/blender_export.js` | ekspor World → data Blender: mesh/warna/uv/hint, tekstur kanvas (PNG), per frame matriks (hanya yang berubah), kamera, papan karakter & sprite (PNG, dedup) |
 | `3d/three3d.js` | backend Three.js (WebGL): MeshToonMaterial + gradient map, EdgesGeometry outline, shadow map, karakter = papan tegak CanvasTexture (menulis depth), renderOrder cangkang/decal |
 | `camera/camera3d.js` | kamera shot orbit/eksplisit, interpolasi busur (yaw/pitch/log-dist), handheld fbm, shake |
 | `2d/engine2d.js` | stage 2D: layer parallax, kamera pan/zoom/rotate |
@@ -86,6 +87,29 @@ dinding, lantai 256–512 px (juga di Lite3D).
   Adegan lain di-`dispose()` (Three.js: tekstur, geometri, konteks WebGL; Lite3D: kanvas wilayah). Browser membatasi
   ±16 konteks WebGL aktif — tanpa pelepasan, video dengan banyak adegan bisa menghasilkan frame hitam. Adegan yang
   dibutuhkan lagi dibangun ulang (deterministik, hasil identik).
+
+## Blender Eevee (`backend3d: "blender"`)
+```
+render.py ─► blender_bridge.ensure_frames(adegan, frame yang dibutuhkan)
+              ├─ Chromium: __blenderOpen(id) → data statis · __blenderFrame(i) → data frame (engine/3d/blender_export.js)
+              ├─ tulis PNG + dump.json  (render/blender/<WxH>/<adegan>/_work/, dihapus setelah sukses)
+              └─ blender -b --factory-startup -P scripts/blender_render.py -- dump.json  → f<frame>.jpg
+runtime.js (backend 'blender'): prepare(t) memuat f<frame>.jpg → overlay, transisi, grading, caption seperti biasa
+```
+- Koordinat engine (Y atas) dipertahankan; Blender memutar semua dengan satu matriks akar (X +90°) → Z atas.
+- Matriks objek per frame = matriks dunia (parent sudah dihitung); hanya yang berubah dikirim. Rotasi Z→X→Y sama dengan `applyTRS`.
+- Karakter = papan tegak menghadap kamera di sumbu Y, ukuran & tinggi tampil SAMA dengan Three.js (`resolveAttachments(…,'three')`),
+  gambar stickman dirender di Chromium per frame (resolusi = tinggi tampil × 1.15, maks 3072) dan didedup bila identik.
+  Papan memberi bayangan nyata (alpha) + blob kontak di kaki.
+- Kamera: fov vertikal (`sensor_fit VERTICAL`), DOF fokus = jarak ke `target`. Langit = gambar kanvas di sinar kamera
+  (koordinat Window); pencahayaan ambient = warna rata-rata langit × `ambient`.
+- Material: vertex color per face (warna engine) + detail prosedural sesuai hint + AO + bevel; tekstur kanvas + bump dari kecerahan.
+- Cache: hash (file adegan + `scenes/lib` + engine + `blender_render.py` + resolusi + kualitas + opsi) di `blender.json`;
+  frame yang sudah ada tidak dirender ulang (resume). Hasil di `render/blender/` hanya lapisan 3D (tanpa caption).
+- Deteksi & kelayakan: `blender_bridge.probe_blender(test=True)` (versi ≥ 4.2, uji render Eevee 720p 3 frame,
+  tolak GPU software / > 6 dtk/frame) dan `hardware_info()` (GPU, RAM). Hasil uji disimpan di `.blender_probe.json`
+  (dipakai `sa.py new` untuk memilih `blender`).
+- Diuji di Blender 5.3 (API compositor node group); kode juga menangani API 4.2–4.5 (`scene.node_tree`, `BLENDER_EEVEE_NEXT`).
 
 ## Format data
 - `words.json`: `[{i, text, start, end, estimated?}]` (detik, global).

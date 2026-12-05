@@ -6,7 +6,8 @@ description: Buat video animasi stickman 2D/3D dari kode (tanpa AI image/video g
 # Creative Aldi Stickman Animation
 
 Skill ini membuat video animasi stickman **sepenuhnya dengan pemrograman**: lingkungan dan karakter dibangun dengan kode
-(engine 3D Three.js / Lite3D atau engine 2D Canvas), dirender frame-by-frame lewat Chromium + Playwright, lalu
+(engine 3D Blender Eevee / Three.js / Lite3D atau engine 2D Canvas), dirender frame-by-frame lewat Chromium + Playwright
+(adegan Blender: lapisan 3D dirender Blender Python + Eevee, lalu caption/transisi tetap di Chromium), lalu
 digabung dengan suara narasi menggunakan FFmpeg. **Dilarang memakai AI Image Generator maupun AI Video Generator.**
 
 Seluruh interaksi dengan user memakai Bahasa Indonesia yang santai.
@@ -92,13 +93,32 @@ Hasilnya memberi tahu lingkungan (`surface`), mode yang **terbukti** berjalan (`
 
 **Urutan pemilihan engine (wajib):**
 
-1. **Claude Code / komputer user → Three.js (default).**
+0. **Claude Code / komputer user yang MUMPUNI → Blender Eevee (semi-realistis, default bila lolos uji).**
+   - `check --test` mencari Blender (≥ 4.2; PATH, `BLENDER_PATH`, lokasi instal umum) lalu menjalankan uji render Eevee nyata.
+     Lolos (`blender.ok: true`, GPU asli, ≤ 6 dtk/frame uji 720p) → `"backend3d": "blender"`.
+   - Blender **belum terpasang** tetapi `hardware.hardware_ok` (GPU asli + RAM ≥ 8 GB) → **tawarkan** ke user, minta izin,
+     instal hanya dari sumber resmi (https://www.blender.org/download/ · Windows `winget install --id BlenderFoundation.Blender -e`
+     · macOS `brew install --cask blender` · Linux `snap install blender --classic`), lalu `check --test` lagi.
+     User menolak / instal gagal → lanjut ke Three.js.
+   - Blender ada tetapi uji gagal / terlalu lambat / GPU software → **kurang mumpuni** → Three.js (sampaikan alasannya: `note_blender`).
+   - Render Blender lebih lama (±1–4 dtk/frame di GPU kelas RTX 3060, 720p normal). Beri tahu user perkiraan waktunya.
+1. **Claude Code / komputer yang kurang mumpuni untuk Blender → Three.js.**
    - Bila three.js **belum terpasang**: jangan langsung turun ke Lite3D. Jelaskan ke user, minta persetujuan, lalu **coba instal** dari registry npm resmi (lihat daftar sumber di bawah), kemudian jalankan `check --test` lagi.
    - Turun ke **Lite3D hanya bila three.js tidak bisa diinstal** (tidak ada Node.js/npm dan tidak bisa dipasang, tidak ada internet, user menolak, instalasi gagal) **atau** uji render Three.js gagal.
-2. **Claude.ai chat (sandbox cloud) → Lite3D (rekomendasi).** Di sana tidak bisa menginstal software tambahan, dan Lite3D tidak butuh WebGL/npm sehingga stabil & cepat.
+2. **Claude.ai chat (sandbox cloud) → Lite3D (default, TIDAK berubah).** Di sana tidak bisa menginstal software tambahan
+   (termasuk Blender), dan Lite3D tidak butuh WebGL/npm sehingga stabil & cepat. Jangan pernah memilih `blender` di Claude.ai.
 3. **2D hanya bila kedua mode 3D tidak bisa dipakai** (Three.js tidak bisa diinstal/gagal **dan** Lite3D gagal uji). Catatan: Lite3D tidak perlu diinstal — kebutuhannya sama dengan 2D (Chromium + Canvas), jadi kasus ini sangat jarang; biasanya berarti Chromium/Playwright sendiri bermasalah dan harus diperbaiki dulu.
 
-Set di `storyboard.json`: `"backend3d": "three"` (Three.js wajib), `"lite"` (Lite3D), atau `"mode": "2d"`. `sa.py new` otomatis mengisi `three` bila Three.js lolos uji, `lite` bila di Claude.ai chat / Three.js tidak bisa dipakai.
+Set di `storyboard.json`: `"backend3d": "blender"` (Blender Eevee), `"three"` (Three.js wajib), `"lite"` (Lite3D), atau `"mode": "2d"`.
+`sa.py new` otomatis mengisi `blender` bila `check --test` membuktikan Blender mumpuni, `three` bila Three.js terpasang,
+`lite` bila di Claude.ai chat / keduanya tidak bisa dipakai. Adegan yang SAMA berjalan di ketiga backend (API adegan identik),
+jadi engine bisa diganti kapan saja tanpa menulis ulang adegan.
+
+**Mode Blender (semi-realistis)** — lingkungan PBR dengan tepi bevel, rumput 3D, ambient occlusion, bayangan lembut,
+bloom, depth of field & kabut; karakter tetap stickman 2D bergaris tegas (papan menghadap kamera). Detail di
+`docs/SCENE_API.md` bagian *Blender*: hint material `mat:'wood'|'metal'|'glass'|'grass'|'stone'|'fabric'|…`, `glow`,
+dan opsi `meta.blender` / `storyboard.blender` (`quality: draft|normal|high`, `dof`, `bloom`, `grass`, `sun`, …).
+Gunakan `"blender": {"quality": "draft"}` untuk iterasi cepat, `normal` untuk hasil akhir.
 
 **Jangan pernah mengklaim sebuah mode didukung kalau uji rendernya belum lolos.**
 
@@ -111,6 +131,7 @@ Bila ada dependensi yang kurang:
   - three.js → registry npm resmi: `npm install` di `$SKILL_DIR` lalu `node "$SKILL_DIR/scripts/vendor_three.mjs"`.
   - FFmpeg → https://ffmpeg.org/download.html (Windows: build yang ditautkan ffmpeg.org, mis. `winget install --id Gyan.FFmpeg -e`; macOS: `brew install ffmpeg`; Linux: package manager distro).
   - Node.js → https://nodejs.org (atau `winget install OpenJS.NodeJS.LTS` / `brew install node`).
+  - Blender → https://www.blender.org/download/ (atau `winget install --id BlenderFoundation.Blender -e` / `brew install --cask blender` / `snap install blender --classic`).
   - Jangan pernah mengunduh dari mirror tidak resmi, file random, atau skrip pihak ketiga.
   - Cara termudah: jalankan installer repo (`python install.py`) — lihat README repo.
 
@@ -160,6 +181,9 @@ Ikuti urutan ini. Buat task list agar progres terlihat.
 13. **Ekspor & kirim MP4** — file ada di `<project>/exports/<judul>_vN.mp4` (nama tidak pernah ditimpa; revisi menjadi _v2, _v3, …). Kirim ke user dengan alat kirim file yang tersedia.
 
 Waktu render (acuan, Lite3D, 1080p): ±3–4 detik proses per 1 detik video di komputer biasa; lebih lama di mesin 1 core.
+Blender Eevee: frame 3D dirender dulu oleh Blender (progres `[blender] … frame i/n`), tersimpan di
+`render/blender/<WxH>/<adegan>/` dan TIDAK dirender ulang bila adegan tidak berubah (resume otomatis). Jalankan `make`
+di latar belakang untuk video panjang.
 Untuk iterasi cepat gunakan `--res 720p`.
 
 **Lingkungan dengan batas waktu per perintah (Claude.ai: ±300 dtk, 1 core)** — JANGAN membungkus dengan `timeout`
@@ -187,7 +211,8 @@ Render yang terhenti dapat dilanjutkan dengan menjalankan perintah yang sama (pr
 
 ## 5. Prinsip Wajib
 
-- Tanpa AI image/video generator. Semua visual = kode (Canvas / Three.js / Lite3D).
+- Tanpa AI image/video generator. Semua visual = kode (Canvas / Three.js / Lite3D / Blender Python + Eevee).
+- Video/frame referensi user hanya dianalisis secara lokal; yang disimpan ke repo hanya catatan teks (`visual-references/*.md`), tidak pernah frame/video.
 - Visual ditentukan oleh referensi & aturan visual user. Bila user memberi referensi/aturan baru, simpan ringkasannya di `visual-references/` (catatan) dan ikuti; aturan user mengalahkan default.
 - Animasi harus deterministik (fungsi dari waktu `t`); gunakan `S.rand`, bukan `Math.random`.
 - Kamera tidak boleh diam total; jeda diam hanya sangat sebentar (`cam.hold`), handheld halus selalu aktif.
