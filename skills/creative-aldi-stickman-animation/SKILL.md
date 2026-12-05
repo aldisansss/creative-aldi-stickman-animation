@@ -167,7 +167,7 @@ Ikuti urutan ini. Buat task list agar progres terlihat.
    - Sprite billboard hanya untuk benda "melayang" yang selalu menghadap kamera (awan, ikon, efek).
    - **Benda yang dipegang WAJIB menempel ke tangan**: benda kecil → `hero.hold` (2D, digambar di tangan; bisa
      `hand:'both'`, `from/to`); benda 3D/sprite → `W.attach(benda, hero, {hand, from, to})`. Dua tangan (`'both'`)
-     = IK otomatis: kedua tangan di tepi benda, lengan di depan benda. JANGAN menaruh benda di koordinat tetap
+     = IK otomatis: kedua tangan di tepi benda, lengan bawah di depan & lengan atas di belakang benda. JANGAN menaruh benda di koordinat tetap
      "dekat tangan". Saat benda diletakkan/dilempar, akhiri `to` lalu buat benda baru di posisi jatuhnya.
    - **Tangan menyentuh benda di dunia** (menggambar di kertas, menekan tombol, memegang benda di meja) →
      `hero.reach([{hand, target, from, to}])` (IK). Jangan mengandalkan pose `carry`/`work`/`reach` saat karakter
@@ -228,3 +228,7 @@ Render yang terhenti dapat dilanjutkan dengan menjalankan perintah yang sama (pr
 - Jangan mengklaim mode/fitur berjalan sebelum diuji (`check --test`, `stills`, QC).
 - Layer/occlusion: susun benda sebagai bentuk padat di posisi sebenarnya (aturan di langkah 6) — jangan memalsukan
   urutan dengan `layer`/`depthBias`. Setelah mengubah engine: `sa.py selftest`.
+- Jangan membuat dua permukaan sejajar BERIMPIT (kaca menempel dinding, kotak di lantai dengan alas = lantai yang
+  terlihat): beri jarak ≥ 1 cm (≥ 5 cm untuk benda jauh) — di Blender permukaan berimpit tampak berkedip antar frame.
+- QC wajib cek gerak, bukan hanya frame diam: ambil 6–8 frame BERURUTAN di adegan dengan kamera berputar/latar jauh
+  (`sa.py stills <project> t,t+0.033,…`) untuk menangkap kedip & rambut/wajah yang meloncat.

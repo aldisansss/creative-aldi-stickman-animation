@@ -6,7 +6,7 @@
 // Koordinat tetap ruang ENGINE (Y atas); Blender memutarnya ke Z atas lewat satu matriks akar.
 // Karakter = papan tegak yang menghadap kamera di sumbu Y, IDENTIK dengan backend Three.js (lihat three3d.js),
 // sehingga posisi benda yang dipegang (W.resolveAttachments(.., 'three')) tetap tepat di tangan.
-import { drawStickman } from '../character/stickman.js';
+import { drawStickman, charView } from '../character/stickman.js';
 import { cameraBasis } from '../camera/camera3d.js';
 import { v3, deg, clamp } from '../core/math.js';
 import { charBoard } from './world.js';
@@ -167,10 +167,10 @@ export function createBlenderExport({ world, cam, hooks, W: SW, H: SH }) {
         // papan BAYANGAN di posisi asli (tidak terlihat kamera) → bayangan karakter tetap jatuh di tempat yang benar
         setK(`${id}_sh`, mul(T(...s.pos), mul(RY(ang), Sc(h * 0.8, h * k, 1))));
         const yaw = deg(s.yaw || 0), fw = [Math.sin(yaw), 0, Math.cos(yaw)];
-        const front = -v3.dot(fw, f), side = v3.dot(fw, r), view = front < -0.3 ? 'back' : 'front', turn = clamp(Math.abs(side) * 1.1, 0, 1);
+        const V = charView(-v3.dot(fw, f), v3.dot(fw, r));
         const FHc = quant((h * k * FPX) / depthOf([s.pos[0], s.pos[1] + h * 0.5, s.pos[2]]) * 1.15, 256, 3072), FWc = Math.round(FHc * 0.8);
         const sz = FHc * 0.94;
-        const st2 = { ...s, turn: view === 'back' ? turn * 0.5 : turn, flip: side < 0, view };
+        const st2 = { ...s, ...V };
         const split = s.armPull != null;
         const c = canvas(FWc, FHc), x = c.getContext('2d');
         const j = drawStickman(x, FWc / 2, FHc * 0.994, sz, split ? { ...st2, part: 'body' } : st2);
