@@ -36,19 +36,21 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Self-test (2D, Lite3D, Three.js, audio, MP4)
         run: python skills/creative-aldi-stickman-animation/tests/selftest.py --three --keep selftest-output
-      - name: Build zip untuk Claude.ai
+      - name: Build paket .skill (+ .zip cadangan) untuk Claude.ai
         run: python build_skill_zip.py --require-three
       - uses: actions/upload-artifact@v4
         with:
           name: creative-aldi-stickman-animation-skill
-          path: dist/creative-aldi-stickman-animation.zip
+          path: |
+            dist/creative-aldi-stickman-animation.skill
+            dist/creative-aldi-stickman-animation.zip
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: selftest-output
           path: selftest-output/**/exports/*.mp4
-      - name: Lampirkan zip ke Release
+      - name: Lampirkan .skill & .zip ke Release
         if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ github.event.release.tag_name }}" dist/creative-aldi-stickman-animation.zip --clobber
+        run: gh release upload "${{ github.event.release.tag_name }}" dist/creative-aldi-stickman-animation.skill dist/creative-aldi-stickman-animation.zip --clobber

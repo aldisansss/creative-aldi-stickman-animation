@@ -105,6 +105,15 @@ def build_zip(skill_dir: Path, out: Path) -> Path:
     return out
 
 
+def build_packages(skill_dir: Path, out_dir: Path) -> tuple[Path, Path]:
+    """Buat paket untuk Claude.ai: `<nama>.skill` (UTAMA — dikirim ke user di chat, kartunya punya tombol
+    **Save plugin**) dan `<nama>.zip` (CADANGAN — upload manual). Isinya identik (format ZIP, folder skill di level teratas)."""
+    z = build_zip(skill_dir, out_dir / f"{NAME}.zip")
+    sk = out_dir / f"{NAME}.skill"
+    shutil.copyfile(z, sk)
+    return sk, z
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--yes", action="store_true")
@@ -135,7 +144,7 @@ def main():
     if a.system_deps:
         say("  +  instal FFmpeg/Node.js yang belum ada via package manager resmi OS")
     say("  5. self-test render (2D, 3D Lite, 3D Three.js, audio, ekspor MP4)")
-    say("  6. buat dist/creative-aldi-stickman-animation.zip untuk di-upload ke Claude.ai")
+    say("  6. buat dist/creative-aldi-stickman-animation.skill (+ .zip cadangan) untuk Claude.ai")
     if not a.yes:
         if input("\nLanjutkan? [y/N] ").strip().lower() not in ("y", "ya", "yes"):
             sys.exit("Dibatalkan.")
@@ -187,15 +196,16 @@ def main():
         test_ok = run(args, check=False).returncode == 0
 
     say("\n[6] Membuat paket untuk Claude.ai…")
-    z = build_zip(dest, REPO / "dist" / f"{NAME}.zip")
-    size = z.stat().st_size / 1e6
+    sk, z = build_packages(dest, REPO / "dist")
+    size = sk.stat().st_size / 1e6
 
     say("\n=== SELESAI ===")
     say(f"Claude Code : skill terpasang di {dest}")
     say("              buka sesi baru Claude Code lalu ketik: Mulai  (atau /skills untuk melihat daftar)")
-    say(f"Claude.ai   : upload {z} ({size:.1f} MB) di Customize → Skills → + → Create skill → Upload a skill")
+    say(f"Claude.ai   : kirim/buka {sk} ({size:.1f} MB) di chat Claude.ai → klik 'Save plugin' pada kartu filenya")
+    say(f"              cadangan: upload {z} di Customize → Skills → + → Create skill → Upload a skill")
     say("              (pastikan 'Code execution and file creation' aktif di Settings → Capabilities)")
-    say(f"three.js    : {'terpasang & ikut di zip' if three_ok else 'tidak terpasang (Lite3D dipakai)'}")
+    say(f"three.js    : {'terpasang & ikut di paket' if three_ok else 'tidak terpasang (Lite3D dipakai)'}")
     if test_ok is not None:
         say(f"Self-test   : {'LULUS' if test_ok else 'GAGAL — lihat log di atas'}")
     if not shutil.which("ffmpeg"):

@@ -14,7 +14,7 @@ Instal skill dari https://github.com/<username>/creative-aldi-stickman-animation
 ```
 
 Claude akan menjelaskan apa yang diinstal (hanya dari sumber resmi), meminta persetujuanmu, lalu menjalankan installer,
-memasang skill, menjalankan self-test, dan membuat file zip untuk Claude.ai.
+memasang skill, menjalankan self-test, dan membuat paket `.skill` (+ `.zip` cadangan) untuk Claude.ai.
 
 ### Manual
 ```bash
@@ -26,8 +26,12 @@ Prasyarat: Python 3.9+, FFmpeg ([ffmpeg.org](https://ffmpeg.org/download.html)),
 Tambahkan `--system-deps` agar installer memasang FFmpeg/Node.js lewat winget / Homebrew / apt.
 
 ### Claude.ai (chat)
-Upload `creative-aldi-stickman-animation.zip` (dari halaman **Releases** atau `dist/` hasil installer) di
-**Customize → Skills → + → Create skill → Upload a skill**. Pastikan *Code execution and file creation* aktif.
+**Cara termudah:** minta Claude di chat untuk membuatkan/mengirim file `creative-aldi-stickman-animation.skill`
+(atau buka file `.skill` dari halaman **Releases**), lalu klik **Save plugin** pada kartu filenya.
+Tombol *Save plugin* hanya muncul bila pengaturan organisasimu mengizinkan. Bila tidak ada, unduh file-nya lalu
+**Customize → Skills → + → Create skill → Upload a skill**.
+Cadangan: `creative-aldi-stickman-animation.zip` (isi identik) dengan jalur upload yang sama.
+Pastikan *Code execution and file creation* aktif. Setelah terpasang, buka chat baru dan ketik **Mulai**.
 
 ## Cara pakai
 Ketik **Mulai**. Claude akan menanyakan apakah kamu sudah punya file suara narasi + transkrip JSON (timing per kata),
@@ -65,9 +69,9 @@ membantu membuat naskah bila belum, lalu membuat video dan mengirim MP4-nya.
 ## Struktur repo
 ```
 install.py                 installer (Claude Code / lokal)
-build_skill_zip.py         membuat zip untuk upload Claude.ai
+build_skill_zip.py         membuat paket .skill (utama, tombol Save plugin) + .zip (cadangan) untuk Claude.ai
 INSTALL_FOR_AI.md          instruksi instalasi untuk AI
-.github/workflows/         CI: instal dependensi resmi, self-test (termasuk Three.js), build zip, lampirkan ke Release
+.github/workflows/         CI: instal dependensi resmi, self-test (termasuk Three.js), build .skill + .zip, lampirkan ke Release
 skills/creative-aldi-stickman-animation/
   SKILL.md                 instruksi utama skill
   engine/                  core, 2d, 3d (world, lite3d, three3d), character, camera, caption, objects, runtime, player.html
