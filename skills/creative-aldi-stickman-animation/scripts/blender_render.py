@@ -75,14 +75,19 @@ def setup_scene():
     sc.render.image_settings.quality = 95
     sc.render.film_transparent = False
     sc.render.use_lock_interface = True
-    # Khronos PBR Neutral: warna tetap cerah & saturasi terjaga (cocok gaya referensi); fallback Standard (Blender lama)
-    for view in [OPTS.get("view", "Khronos PBR Neutral"), "Standard"]:
+    # Khronos PBR Neutral: warna tetap cerah & saturasi terjaga (diuji: AgX membuat warna kusam untuk gaya ini).
+    # Saturasi & kontras ditambah di compositor (opsi `saturation`, `contrast`) agar senada referensi yang "nendang".
+    views = [OPTS["view"]] if OPTS.get("view") else []
+    for view in views + ["Khronos PBR Neutral", "Standard"]:
         try:
             sc.view_settings.view_transform = view
             break
         except Exception:
             continue
-    for look in ([OPTS["look"]] if OPTS.get("look") else []) + ["None"]:
+    looks = [OPTS["look"]] if OPTS.get("look") else []
+    if sc.view_settings.view_transform == "AgX":
+        looks += ["AgX - Punchy", "Punchy", "AgX - Medium High Contrast", "Medium High Contrast"]
+    for look in looks + ["None"]:
         try:
             sc.view_settings.look = look
             break
@@ -456,6 +461,64 @@ def make_board_mat(name, emission, lit=0.4):
     return mat, it
 
 
+# ---------------------------------------------------------------- awan 3D
+CLOUD_MAT = {}
+
+
+def cloud_mat(color):
+    if color in CLOUD_MAT:
+        return CLOUD_MAT[color]
+    mat = bpy.data.materials.new("cloud")
+    nt, nodes, links = nodes_of(mat)
+    out = nodes.new("ShaderNodeOutputMaterial")
+    p = principled(nodes)
+    c = hex_rgb(color or "#ffffff")
+    p.inputs["Base Color"].default_value = (*c, 1)
+    set_in(p, "Roughness", 1.0); set_in(p, "Specular IOR Level", 0.0)
+    set_in(p, "Subsurface Weight", 0.35); set_in(p, "Subsurface Scale", 0.6)
+    # sisi bawah awan tetap terang (tidak abu gelap) seperti awan kartun semi-realistis di referensi
+    sock(p, "Emission Color").default_value = (*[0.55 + 0.45 * x for x in c], 1)
+    set_in(p, "Emission Strength", float(OPTS.get("cloudGlow", 0.35)))
+    # gumpalan halus: bump noise besar
+    tc = nodes.new("ShaderNodeTexCoord"); nz = nodes.new("ShaderNodeTexNoise")
+    set_in(nz, "Scale", 3.0); set_in(nz, "Detail", 4.0)
+    links.new(tc.outputs["Object"], nz.inputs["Vector"])
+    bp = nodes.new("ShaderNodeBump"); set_in(bp, "Strength", 0.35)
+    links.new(nz.outputs["Fac"], bp.inputs["Height"]); links.new(bp.outputs["Normal"], p.inputs["Normal"])
+    links.new(p.outputs[0], out.inputs["Surface"])
+    mat_common(mat, True, blend=False)
+    CLOUD_MAT[color] = mat
+    return mat
+
+
+def build_cloud(o):
+    """Awan kumulus 3D: gabungan bola halus dengan ukuran acak deterministik (satuan: lebar 1, tinggi 0.5)."""
+    import bmesh, random
+    rnd = random.Random(int(o.get("seed") or 0) * 7919 + len(o["id"]))
+    me = bpy.data.meshes.new("cloud")
+    bm = bmesh.new()
+    n = rnd.randint(6, 9)
+    for i in range(n):
+        u = (i + 0.5) / n
+        x = (u - 0.5) * 0.85 + rnd.uniform(-0.04, 0.04)
+        r = 0.16 + 0.17 * math.sin(math.pi * u) + rnd.uniform(-0.03, 0.04)
+        z = rnd.uniform(-0.12, 0.12)
+        y = -0.08 + r * 0.55 + rnd.uniform(-0.03, 0.05)
+        geom = bmesh.ops.create_icosphere(bm, subdivisions=3, radius=r)
+        for v in geom["verts"]:
+            v.co.x = v.co.x + x; v.co.y = v.co.y * 1.0 + y; v.co.z = v.co.z * 0.9 + z
+            if v.co.y < -0.1:  # dasar awan agak rata
+                v.co.y = -0.1 + (v.co.y + 0.1) * 0.25
+    for f in bm.faces:
+        f.smooth = True
+    bm.to_mesh(me); bm.free()
+    # mesh dibuat dalam ruang ENGINE (Y atas); matriks frame = ROOT @ (T·S) → tetap benar
+    me.materials.append(cloud_mat(o.get("color") or "#ffffff"))
+    ob = new_obj(o["name"] or o["id"], me)
+    ob.visible_shadow = bool(OPTS.get("cloudShadow", False))
+    return ob
+
+
 # ---------------------------------------------------------------- objects
 def new_obj(name, data):
     ob = bpy.data.objects.new(name, data)
@@ -725,8 +788,22 @@ def build_world_objects():
             mat, node = make_board_mat(f"char_{o['id']}", char_em)
             me = plane.copy(); me.materials.append(mat)
             ob = new_obj(o["name"] or o["id"], me)
-            ob.visible_shadow = bool(o.get("shadow", True))
+            # papan yang TERLIHAT kamera ditarik ke arah kamera (lihat charBoard) → bayangannya dari papan "_sh"
+            ob.visible_shadow = False
             OBJS[o["id"]] = ob; TEXNODES[o["id"]] = node; BOARDS.add(o["id"])
+            # papan bayangan: posisi asli, tak terlihat kamera/pantulan, hanya melempar bayangan (material sama)
+            shm = plane.copy(); shm.materials.append(mat)
+            sh = new_obj(f"{o['id']}_sh", shm)
+            for attr in ("visible_camera", "visible_diffuse", "visible_glossy", "visible_transmission", "visible_volume_scatter"):
+                if hasattr(sh, attr):
+                    setattr(sh, attr, False)
+            sh.visible_shadow = bool(o.get("shadow", True)); sh.hide_render = True
+            OBJS[o["id"] + "_sh"] = sh; BOARDS.add(o["id"] + "_sh")
+            # papan lengan (IK meraih benda di depan badan) — kedalaman = benda yang diraih
+            amat, anode = make_board_mat(f"arms_{o['id']}", char_em)
+            am = plane.copy(); am.materials.append(amat)
+            ab = new_obj(f"{o['id']}_arms", am); ab.visible_shadow = False; ab.hide_render = True
+            OBJS[o["id"] + "_arms"] = ab; TEXNODES[o["id"] + "_arms"] = anode; BOARDS.add(o["id"] + "_arms")
             if o.get("shadow", True):
                 bm = bpy.data.meshes.new("blob")
                 n = 32
@@ -738,6 +815,8 @@ def build_world_objects():
                 r = o["height"] * 0.2
                 b["scale"] = (r, 1, r * 0.7)
                 EXTRA[o["id"] + "_blob"] = b
+        elif t == "sprite" and o.get("kind") == "cloud" and OPTS.get("clouds3d", True):
+            OBJS[o["id"]] = build_cloud(o); BOARDS.add(o["id"])
         elif t == "sprite":
             mat, node = make_board_mat(f"spr_{o['id']}", 0.85)
             me = plane.copy(); me.materials.append(mat)
@@ -834,8 +913,8 @@ def setup_world_light():
     # matahari
     sd = bpy.data.lights.new("sun", "SUN")
     sd.color = hex_rgb(ENV.get("lightColor", "#ffffff"))
-    sd.energy = float(OPTS.get("sun", 4.0))
-    sd.angle = math.radians(float(OPTS.get("sunSoft", 2.5)))
+    sd.energy = float(OPTS.get("sun", 5.0))
+    sd.angle = math.radians(float(OPTS.get("sunSoft", 1.2)))  # bayangan tegas seperti siang cerah di referensi
     sun = new_obj("sun", sd)
     d = (ROOT.to_3x3() @ Vector(ENV.get("sun") or [-0.45, 0.8, 0.4])).normalized()
     sun.rotation_euler = d.to_track_quat("Z", "Y").to_euler()
@@ -865,8 +944,7 @@ def setup_compositor():
     sc = bpy.context.scene
     bloom = OPTS.get("bloom", {"strength": 0.35, "threshold": 0.85})
     fog = ENV.get("fog")
-    if not bloom and not fog:
-        return
+    sat = float(OPTS.get("saturation", 1.18)); con = float(OPTS.get("contrast", 8.0))
     try:
         if fog:
             bpy.context.view_layer.use_pass_mist = True
@@ -916,6 +994,23 @@ def setup_compositor():
                 g.size = 8
             L.new(img, g.inputs[0])
             img = g.outputs[0]
+        # grading semi-realistis cerah: saturasi + kontras lembut (gaya referensi: langit biru pekat, rumput hijau segar)
+        if abs(sat - 1.0) > 1e-3:
+            try:
+                hs = ng.nodes.new("CompositorNodeHueSat")
+                if set_in(hs, "Saturation", sat) is None:
+                    hs.color_saturation = sat
+                set_in(hs, "Fac", 1.0)
+                L.new(img, hs.inputs[0]); img = hs.outputs[0]
+            except Exception as e:
+                log("saturasi dilewati:", e)
+        if abs(con) > 1e-3:
+            try:
+                bc = ng.nodes.new("CompositorNodeBrightContrast")
+                set_in(bc, "Contrast", con)
+                L.new(img, bc.inputs[0]); img = bc.outputs[0]
+            except Exception as e:
+                log("kontras dilewati:", e)
         L.new(img, out_in)
     except Exception as e:  # komposit opsional: jangan gagalkan render
         log("compositor dilewati:", e)

@@ -31,6 +31,13 @@ Lokasi `stickman_projects`: di folder kerja aktif (Claude Code: folder project u
 - Catat setiap revisi di `NOTES.md`.
 
 ## Troubleshooting
+
+- **Wajah/badan karakter terpotong atau muncul-hilang** di dekat kursi/meja/dinding → engine sudah menarik papan ke
+  kamera (`boardPull`, default 0.16 × tinggi). Bila masih, naikkan `W.character({ boardPull: 0.4 })` atau beri jarak.
+- **Tangan tidak menyentuh benda** → jangan pakai pose `carry/work/reach` untuk menyentuh; pakai `ch.reach` (titik
+  dunia), `W.attach(..,{hand:'both'})` atau `hold` `'both'` (IK). Cek dengan `sa.py stills`.
+- **Blender: `FileNotFoundError ... dump.json` di Windows** → path project terlalu panjang; versi ini otomatis memakai
+  folder temp pendek. Bila masih, pindahkan project ke folder yang lebih pendek.
 | Gejala | Solusi |
 |---|---|
 | `Tidak bisa meluncurkan Chromium` | Claude Code: `python -m playwright install chromium` (setelah izin user). Set `CHROME_PATH` ke Chrome/Edge yang terpasang. |

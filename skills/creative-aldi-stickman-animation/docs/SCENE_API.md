@@ -93,12 +93,23 @@ hero.show([{ t:0, v:false }, { t:2, v:true }]); hero.scaleKeys([{t:0,v:1},{t:1,v
 // (a) benda kecil 2D digambar DI tangan (satuan: tinggi karakter = 1, titik (0,0) = telapak tangan):
 hero.hold = [
   { hand:'R', draw:(ctx)=>{ /* pensil, cangkir, tiket */ } },
-  { hand:'both', from: 2.0, to: 4.5, draw:(ctx)=>{ /* bungkus dipegang dua tangan, hanya detik 2–4.5 */ } },
+  // 'both' = IK OTOMATIS: kedua tangan diarahkan ke tepi kiri-kanan benda di depan perut (grip = setengah lebar,
+  // satuan tinggi karakter; at:[x,y] titik pegang opsional). Benda digambar di titik pegang.
+  { hand:'both', grip: 0.12, from: 2.0, to: 4.5, draw:(ctx)=>{ /* bungkus dipegang dua tangan */ } },
 ];
-// (b) benda 3D yang menempel ke tangan — posisinya dihitung ulang tiap frame dari pose & kamera:
-const box = W.box({ size:[0.35,0.25,0.25], anchor:'center', color:'#c8a060' });   // TANPA parent
-W.attach(box, hero, { hand:'both', from: 1.0, to: 3.0, offset:[0,0,0] });           // 'R' | 'L' | 'both'
-// Pakai pose yang tangannya memang memegang: carry/holdUp/push (dua tangan), point/reach/holdUp (satu tangan).
+// (b) benda 3D / sprite yang menempel ke tangan — posisinya dihitung ulang tiap frame dari pose & kamera:
+const box = W.sprite({ size:[0.5,0.4], anchor:'center', draw:(ctx)=>{ /* kardus, bungkus, buku */ } }); // TANPA parent
+W.attach(box, hero, { hand:'both', from: 1.0, to: 3.0 });   // 'R' | 'L' | 'both'
+// 'both': benda di depan perut, kedua tangan di-IK ke TEPI benda (grip default = 42% lebar sprite, atau grip:meter)
+// dan lengan digambar DI DEPAN benda → selalu terlihat memegang, di sudut kamera mana pun.
+// (c) MERAIH/MENYENTUH titik di dunia (IK): pena di kertas, tombol, gagang pintu, benda di meja.
+hero.reach([{ hand:'R', target:[0.1, 0.8, -0.95], from: 0, to: 3 }]);                 // titik tetap
+hero.reach([{ hand:'R', target:(t)=>[0.1 + 0.06*Math.sin(t*5), 0.81, -0.95] }]);       // menggores (menggambar)
+hero.reach([{ hand:'both', target:{ obj:'peti', offset:[0,0.3,0] }, grip:0.2 }]);      // dua tangan ke benda
+// Lengan yang meraih digambar di papan terpisah pada kedalaman target → tangan tampil DI ATAS kertas/meja,
+// sementara badan tetap tertutup meja dengan benar. blend (default 0.2 dtk) = transisi masuk/keluar IK.
+// Jangan andalkan pose 'carry'/'work'/'reach' untuk menyentuh benda: pose itu dirancang untuk tampak SAMPING;
+// saat karakter menghadap kamera, "ke depan" menjadi "ke samping". Pakai reach/attach/hold 'both'.
 hero.extra = (ctx, joints, t, sizePx) => { /* gambar tambahan (keringat, tanda tanya) */ };
 ```
 Karakter digambar sebagai billboard 2D yang otomatis menghadap kiri/kanan/depan/belakang relatif kamera (gaya "2D di ruang 3D").
@@ -107,6 +118,9 @@ Karakter digambar sebagai billboard 2D yang otomatis menghadap kiri/kanan/depan/
 - Karakter = papan TEGAK tipis tepat di `pos` (kaki). Objek padat di antara kamera dan `pos` akan menutupinya, seperti di dunia nyata.
 - Jangan menaruh `pos` di DALAM objek padat (kursi, meja, sofa): papan akan terpotong oleh setengah objek di depannya.
   Untuk duduk, taruh `pos` di tepi depan dudukan (sisi yang menghadap kamera) dan kosongkan kursi di antara kamera & karakter.
+- Papan karakter (Three.js/Blender) otomatis **ditarik ke arah kamera** sejauh `boardPull` (default 0.16 × tinggi) dengan
+  ukuran layar identik → papan tidak menembus sandaran kursi/meja/dinding di dekatnya (wajah tidak "muncul-hilang").
+  Bayangan tetap dari posisi asli. Atur per karakter: `W.character({ boardPull: 0.4 })` bila karakter sangat dekat benda.
 - Target kamera `{ obj: 'id_karakter', offset }` dihitung dari KAKI; pakai `target: karakter` (otomatis setinggi dada) atau tambahkan tinggi dada ke offset (`0.72 × height`).
 - Periksa dengan `sa.py stills <project> t --overview` bila ragu karakter berada di dalam objek lain.
 - Jangan membuat dua benda padat saling menembus (kotak menembus silinder, dsb.). Three.js tetap benar, tetapi Lite3D
@@ -117,7 +131,14 @@ Karakter digambar sebagai billboard 2D yang otomatis menghadap kiri/kanan/depan/
 
 **Ekspresi**: `eyes`: normal, closed, happy, wide, half, dead, star, angry · `mouth`: flat, smile, grin, open, o, frown, smirk, wavy, scream, none · `brows`: angry, sad, worried, raised, flat · `look:[x,y]`.
 
-**Style**: `skin, shirt, body:'shirt'|'stick', belt, buckle, badge, hat:'cap'|'beanie'|'helmet'|'tophat'|'headband'|'bandana', hatColor, hatAccent, hair:'tuft'|'spiky'|'bun'|'bob'|'messy', hairColor, glasses, beard:'full'|'stubble'|'mustache', beardColor, cheeks, line, lineW, headR, scale`.
+**Style**: `skin, shirt, body:'shirt'|'stick', belt, buckle, badge, hat:'cap'|'beanie'|'helmet'|'tophat'|'headband'|'bandana', hatColor, hatAccent, hair, hairColor, headShape:'bean'|'round', glasses, beard:'full'|'stubble'|'mustache', beardColor, cheeks, line, lineW, headR, scale`.
+
+**Kepala & rambut** (gaya referensi): kepala default `headShape:'bean'` — sedikit kotak membulat, pipi lebih lebar
+dari ubun-ubun (bukan bulat sempurna). Rambut = **massa padat** menempel di kepala dengan poni & cambang, default
+`hair:'short'`, `hairColor:'#3b2a1e'`. Pilihan: `short` · `side` (belah samping) · `pompadour` (jambul ke atas — tokoh
+licik/bos) · `curly` · `spiky` · `messy` · `bob` · `long` (jatuh ke bahu) · `bun` · `buzz` (cepak) · `bald` ·
+`strands` (gaya lama 3 helai, hindari). `tuft` lama otomatis menjadi `short`. Topi menutup rambut, cambang tetap tampak;
+saat menoleh, rambut menutupi belakang kepala (mata tidak pernah tertutup). Bedakan tokoh lewat gaya & warna rambut.
 
 ### Kamera 3D
 ```js
@@ -192,12 +213,16 @@ Opsi adegan (`meta.blender`) atau seluruh video (`storyboard.json` → `"blender
 | `dof` | `{fstop:4}` | `false` mematikan; fstop kecil = latar lebih blur |
 | `bloom` | `{strength:0.35, threshold:0.85}` | `false` mematikan |
 | `grass` | `{radius:12, density:260, height:0.22}` | `false` mematikan rumput 3D |
-| `sun`, `sunSoft`, `ambient`, `lights` | `4.0`, `2.5`°, `1.1`, `1.0` | kekuatan matahari, kelembutan bayangan, pengali ambient & `W.light` |
+| `sun`, `sunSoft`, `ambient`, `lights` | `5.0`, `1.2`°, `1.6`, `1.0` | kekuatan matahari, kelembutan bayangan (kecil = tegas seperti siang cerah), pengali ambient & `W.light` |
 | `charEmission` | `0.75` | seberapa "menyala" karakter/sprite (tetap terbaca di adegan gelap) |
+| `saturation`, `contrast` | `1.18`, `8` | grading compositor: warna jenuh & kontras lembut seperti referensi (1 / 0 = mati) |
+| `clouds3d`, `cloudGlow`, `cloudShadow` | `true`, `0.35`, `false` | `props.cloud` → awan kumulus 3D bervolume; pendar bawah awan; awan melempar bayangan |
 | `ao`, `aoDistance`, `detail`, `bevel` | `0.75`, `0.5`, `1.0`, `true` | kekuatan AO, jarak AO, kekuatan relief prosedural, bevel (angka = pengali lebar) |
 | `autoMaterial` | `true` | tebak material dari warna/bentuk |
 | `view`, `look`, `exposure` | `Khronos PBR Neutral`, –, `0` | color management Blender |
 
-Tips gaya referensi (semi-realistis): pakai tekstur kanvas untuk lantai/dinding (papan kayu, ubin, bata) — Blender
+Tips gaya referensi (semi-realistis): siang cerah = `sky:{top:'#1f5fd6', bottom:'#9cc8f5'}` (biru pekat), tanah
+`#58a83a`, `props.cloud` (awan 3D), `props.tree` (tajuk bergumpal), `props.ground({hills:true})` + `fog` tipis untuk bukit
+berlapis; hindari warna pucat/abu. Pakai tekstur kanvas untuk lantai/dinding (papan kayu, ubin, bata) — Blender
 menambahkan relief otomatis; malam = `sky` gelap + `W.light` hangat + `glow` pada bohlam; tambahkan `fog` tipis untuk
 kedalaman lanskap; biarkan `dof` aktif untuk close-up.
