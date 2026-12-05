@@ -3,7 +3,7 @@
 // Rotasi dalam DERAJAT [rx, ry, rz], urutan penerapan: Z → X → Y.
 import { v3, deg, rng } from '../core/math.js';
 import { createCharacter } from '../character/controller.js';
-import { drawStickman, holdAnchor } from '../character/stickman.js';
+import { drawStickman, holdAnchor, charView } from '../character/stickman.js';
 import { cameraBasis } from '../camera/camera3d.js';
 
 // konteks kanvas palsu (tanpa menggambar) untuk menghitung posisi sendi stickman
@@ -252,6 +252,45 @@ export function createWorld(opts = {}) {
     return W.worldPos(tg);
   };
   /** Dipanggil runtime setelah kamera diketahui (sebelum render). kind = 'three' | 'lite' (blender = 'three'). */
+  /**
+   * Jarak horizontal dari kaki karakter (arah nb = ke kamera) ke benda padat PERTAMA yang setinggi badannya.
+   * Dipakai membatasi boardPull: papan karakter tidak boleh ditarik MELEWATI/ke dalam meja, kursi, dinding pendek
+   * yang ada di depannya (dulu papan ditarik 0.16×tinggi tanpa cek → badan & tangan tampak menembus meja).
+   */
+  const localBox = (o) => {
+    if (o._lb) return o._lb;
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (const v of o.mesh.verts) for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], v[i]); hi[i] = Math.max(hi[i], v[i]); }
+    return (o._lb = { lo, hi });
+  };
+  const chainVisible = (o) => { for (let q = o; q; q = q.parent) if (q.visible === false) return false; return true; };
+  W.obstacleDist = (P, nb, h, maxD, skip) => {
+    let best = Infinity;
+    for (const o of W.objects) {
+      if (o.type !== 'mesh' || o.layer === 0 || o.decal || o.shape === 'spriteFixed' || o.shape === 'plane' || o.shape === 'wall') continue;
+      if ((o.opacity ?? 1) < 0.05 || (skip && skip.has(o)) || !chainVisible(o)) continue;
+      const { lo, hi } = localBox(o);
+      const wl = [Infinity, Infinity, Infinity], wh = [-Infinity, -Infinity, -Infinity];
+      for (let c = 0; c < 8; c++) {
+        const q = toWorld([c & 1 ? hi[0] : lo[0], c & 2 ? hi[1] : lo[1], c & 4 ? hi[2] : lo[2]], o);
+        for (let i = 0; i < 3; i++) { wl[i] = Math.min(wl[i], q[i]); wh[i] = Math.max(wh[i], q[i]); }
+      }
+      if (wh[1] < P[1] + 0.05 * h || wl[1] > P[1] + h) continue; // tidak setinggi badan
+      // kaki di dalam jejak benda (duduk di kursi, berdiri di panggung) → bukan penghalang di depan
+      if (P[0] > wl[0] && P[0] < wh[0] && P[2] > wl[2] && P[2] < wh[2]) continue;
+      let t0 = 0, t1 = maxD;
+      for (const i of [0, 2]) {
+        if (Math.abs(nb[i]) < 1e-9) { if (P[i] < wl[i] || P[i] > wh[i]) { t0 = Infinity; break; } continue; }
+        let a = (wl[i] - P[i]) / nb[i], b = (wh[i] - P[i]) / nb[i];
+        if (a > b) [a, b] = [b, a];
+        t0 = Math.max(t0, a); t1 = Math.min(t1, b);
+        if (t0 > t1) { t0 = Infinity; break; }
+      }
+      if (t0 < best) best = t0;
+    }
+    return best;
+  };
+
   W.resolveAttachments = (pose, kind, t) => {
     const { f, r } = cameraBasis(pose);
     const byChar = new Map();
@@ -262,11 +301,15 @@ export function createWorld(opts = {}) {
       const atts = (byChar.get(o.ch.id) || []);
       // arah hadap relatif kamera — sama persis dengan backend
       const yaw = deg(s.yaw || 0), fw = [Math.sin(yaw), 0, Math.cos(yaw)];
-      const front = -v3.dot(fw, f), side = v3.dot(fw, r), view = front < -0.3 ? 'back' : 'front';
-      const turn0 = Math.min(1, Math.abs(side) * 1.1), turn = view === 'back' ? turn0 * 0.5 : turn0, flip = side < 0;
+      const V = charView(-v3.dot(fw, f), v3.dot(fw, r)), { turn, flip, view } = V;
       // 1) tarikan papan ke arah kamera: dasar + kedalaman target raihan
       let B = charBoard(pose, s, h, kind, 0);
-      const pull = kind === 'lite' ? 0 : (o.ch.boardPull ?? 0.16 * h);
+      let pull = kind === 'lite' ? 0 : (o.ch.boardPull ?? 0.16 * h);
+      if (pull > 0) { // jangan tarik papan ke dalam benda padat di depan karakter
+        const skip = new Set(atts.map((a) => a.obj));
+        const d = W.obstacleDist(s.pos, B.nb, h, pull + 0.1, skip);
+        if (d < pull + 0.04) pull = Math.max(0, d - 0.04);
+      }
       const reaches = (s.reach || []).filter((q) => q.w > 0).map((q) => ({ ...q, P: targetPos(q.target, t) })).filter((q) => q.P);
       // lengan yang meraih benda di depan badan digambar di PAPAN LENGAN terpisah yang ditarik ke kedalaman benda,
       // sehingga tangan tampil di depan permukaan yang disentuh, sementara badan tetap tertutup benar oleh meja dsb.
@@ -306,7 +349,7 @@ export function createWorld(opts = {}) {
         let hp;
         if (a.hand === 'both') hp = a._anchor;
         else {
-          const j = drawStickman(NOOP, 0, 0, 1, { ...s, turn, flip, view });
+          const j = drawStickman(NOOP, 0, 0, 1, { ...s, ...V });
           hp = a.hand === 'L' ? j.handL : j.handR;
         }
         if (!hp) continue;

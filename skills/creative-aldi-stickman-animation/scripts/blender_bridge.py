@@ -280,7 +280,11 @@ def ensure_frames(page, project: Path, tl: dict, sc: dict, frames, label: str = 
             "static": st, "frames": dump_frames}
     (work / "dump.json").write_text(json.dumps(dump), encoding="utf-8")
     eprint(f"  [blender] {sc['id']}{label}: ekspor {len(need)} frame selesai ({time.time() - t0:.0f}s) → render Eevee [{q}]")
-    cmd = [blender, "-b", "--factory-startup", "-noaudio", "-P", str(RENDER_PY), "--", str(work / "dump.json")]
+    rpy = RENDER_PY
+    if os.name == "nt" and len(str(rpy)) > 200:  # skill terpasang di folder bertingkat dalam → Blender gagal membuka skrip
+        rpy = work / "blender_render.py"
+        shutil.copyfile(RENDER_PY, rpy)
+    cmd = [blender, "-b", "--factory-startup", "-noaudio", "-P", str(rpy), "--", str(work / "dump.json")]
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
     tail: list[str] = []
     t1 = time.time()

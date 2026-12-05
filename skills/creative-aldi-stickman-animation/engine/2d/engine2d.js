@@ -2,7 +2,7 @@
 // Satuan dunia = piksel pada referensi lebar 1080 (otomatis diskalakan ke resolusi render).
 import { lerp, lerpAngle, fbm1, clamp, deg } from '../core/math.js';
 import { getEase } from '../core/easing.js';
-import { drawStickman } from '../character/stickman.js';
+import { drawStickman, charView } from '../character/stickman.js';
 import { createCharacter } from '../character/controller.js';
 
 export function createStage2D(opts = {}) {
@@ -77,7 +77,7 @@ export function createStage2D(opts = {}) {
           const yaw = deg(s.yaw || 0), side = Math.sin(yaw), front = Math.cos(yaw);
           const size = it.ch.height * (s.scale || 1);
           if (it.ch.shadow && st.shadow) { ctx.fillStyle = `rgba(0,0,0,${st.shadow})`; ctx.beginPath(); ctx.ellipse(s.pos[0], s.pos[1], size * 0.2, size * 0.045, 0, 0, Math.PI * 2); ctx.fill(); }
-          const j = drawStickman(ctx, s.pos[0], s.pos[1], size, { ...s, flip: side < 0, turn: clamp(Math.abs(side) * 1.1, 0, 1) * (front < -0.3 ? 0.5 : 1), view: front < -0.3 ? 'back' : 'front' });
+          const j = drawStickman(ctx, s.pos[0], s.pos[1], size, { ...s, ...charView(front, side) });
           if (it.ch.extra) it.ch.extra(ctx, j, t, size);
         }
       }
