@@ -9,6 +9,7 @@
   python sa.py layerfuzz [--n 60 --seed 1] [--three] [--keep DIR]   uji ACAK layer (raycast) berbagai kondisi
   python sa.py sharptest [--three] [--keep DIR]    uji KETAJAMAN (anti-buram) close-up karakter/poster/dinding
   python sa.py gaittest                           uji FISIKA jalan/lari (telapak menapak, tidak meluncur)
+  python sa.py holdtest                           uji tangan MEMEGANG/MERAIH (IK), papan karakter, kepala & rambut
   python sa.py perftest [--three]                  uji KECEPATAN render adegan berat (cegah perlambatan drastis)
   python sa.py new <nama> --audio a.mp3 [--transcript t.json | --script naskah.txt] [--aspect 9:16 --res 1080p --fps 30 --root DIR]
   python sa.py words <project> --transcript t.json
@@ -57,6 +58,8 @@ def main():
     }
     if cmd == "selftest":
         sys.exit(subprocess.call([py, str(SKILL / "tests" / "selftest.py"), *rest]))
+    if cmd == "holdtest":
+        sys.exit(subprocess.call([py, str(SKILL / "tests" / "holdtest.py"), *rest]))
     if cmd == "gaittest":
         sys.exit(subprocess.call([py, str(SKILL / "tests" / "gaittest.py"), *rest]))
     if cmd == "perftest":
