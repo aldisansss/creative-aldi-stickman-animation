@@ -49,18 +49,14 @@ Kedua backend harus menghasilkan urutan tutup-menutup yang SAMA. Aturannya:
   `renderOrder`: cangkang layer 0 = -20, decal = -10, bayangan blob = -5, isi = 0.
 - **Karakter (Three.js)**: papan tegak yang hanya berputar di sumbu Y menghadap kamera (sama dengan Lite3D), menulis
   depth (`alphaTest`) dan diberi kompensasi pemendekan vertikal (maks. 1/0.74). Papan tidak miring masuk ke lantai/dinding.
-- **Lite3D (painter)**: layer 0 digambar dulu, lalu isi diurutkan dari jauh ke dekat. Bila ada isi di SISI SEBERANG
-  bidang cangkang dari kamera (mis. karakter di balik dinding), face cangkang itu dinaikkan ke layer isi dan digambar
-  tepat setelah isi yang ada di baliknya. Decal ikut layer induknya.
-- **Lite3D — karakter menembus benda**: sisi benda yang menembus papan karakter (karakter di kursi/meja/kotak) dipotong
-  oleh bidang papan (`splitPoly`): bagian belakang digambar sebelum karakter, bagian depan sesudahnya.
-- **Lite3D — sisi besar**: sisi isi (bukan cangkang/decal/bertekstur) yang lebih besar dari `MAX_FACE` (0.5 m) dipecah
-  menjadi grid agar urutan painter presisi; outline hanya digambar di tepi asli.
-- **Batas yang diketahui (Lite3D)**: dua benda PADAT yang saling menembus tidak dijamin benar (keterbatasan painter's
-  algorithm tanpa z-buffer). Three.js benar. Hindari di adegan; uji acak mencatatnya di `known_limit_fails`.
+- **Lite3D — BSP tree**: urutan gambar disusun dengan BSP tree dari SEMUA sisi (dinding, benda, decal); sisi yang
+  saling menembus dipotong, sehingga urutan belakang→depan benar secara geometris di seluruh layar. Karakter & sprite
+  = papan yang disisipkan ke tree; bila terpotong, tiap potongan digambar dengan clip. Lantai (cangkang datar di bawah
+  kamera) digambar pertama, lalu bayangan; partikel & cahaya terakhir. `layer`/`depthBias` tidak lagi menentukan urutan.
 - **Decal melengkung**: `W.sprite({mode:'fixed', bend:{radius, axis}})` melengkungkan bidang mengikuti silinder agar benda
   tempel (jendela, retakan) tidak melayang di permukaan bulat.
-- **Uji**: `sa.py layertest` (8 kasus tetap) + `sa.py layerfuzz` (adegan ACAK: lantai/dinding/sekat/kotak/silinder/bola/
+- **Uji**: `sa.py layercompare` (SELURUH layar Lite3D vs Three.js pada adegan acak; ≤ 0.5% piksel beda) +
+  `sa.py layertest` (8 kasus tetap) + `sa.py layerfuzz` (adegan ACAK: lantai/dinding/sekat/kotak/silinder/bola/
   karakter + penghalang di jalur pandang, kamera tinggi/rendah/samping; kebenaran dihitung dengan raycast analitik).
   Keduanya dijalankan oleh `selftest`. Bug layer baru → tambahkan kasus tetap di `tests/layertest.py`, atau perluas
   generator di `tests/layerfuzz.py`. Ulangi kasus gagal dengan `--seed` yang sama.

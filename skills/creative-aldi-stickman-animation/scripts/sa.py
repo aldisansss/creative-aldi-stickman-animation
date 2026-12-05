@@ -4,6 +4,7 @@
   python sa.py check [--test]                     cek lingkungan (+ uji render nyata)
   python sa.py selftest [--three]                 uji fondasi teknis lengkap (termasuk uji layer)
   python sa.py layertest [--three] [--keep DIR]    uji akurasi layer/occlusion (lantai, dinding, karakter, silinder)
+  python sa.py layercompare [--n 40 --seed 5] [--keep DIR]  uji layer SELURUH layar Lite3D vs Three.js
   python sa.py layerfuzz [--n 60 --seed 1] [--three] [--keep DIR]   uji ACAK layer (raycast) berbagai kondisi
   python sa.py sharptest [--three] [--keep DIR]    uji KETAJAMAN (anti-buram) close-up karakter/poster/dinding
   python sa.py perftest [--three]                  uji KECEPATAN render adegan berat (cegah perlambatan drastis)
@@ -58,6 +59,8 @@ def main():
         sys.exit(subprocess.call([py, str(SKILL / "tests" / "perftest.py"), *rest]))
     if cmd == "sharptest":
         sys.exit(subprocess.call([py, str(SKILL / "tests" / "sharptest.py"), *rest]))
+    if cmd == "layercompare":
+        sys.exit(subprocess.call([py, str(SKILL / "tests" / "layercompare.py"), *rest]))
     if cmd == "layerfuzz":
         sys.exit(subprocess.call([py, str(SKILL / "tests" / "layerfuzz.py"), *rest]))
     if cmd == "layertest":

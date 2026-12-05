@@ -144,6 +144,13 @@ def run_selftest(work: Path, quick: bool = False, require_three: bool = False) -
             res["perf_sec_per_frame"] = {be: v["sec_per_frame"] for be, v in pf["backends"].items()}
             if not pf["ok"]:
                 res["errors"].append(f"perftest (render terlalu lambat) gagal: {res['perf_sec_per_frame']}")
+            if find_three():
+                from layercompare import run_compare
+                lc = run_compare(work / "compare", n=20, seed=5)
+                res["layer_compare"] = lc.get("summary")
+                if not lc["ok"]:
+                    res["layers"] = False
+                    res["errors"].append(f"layercompare (layer terbalik) gagal: {lc.get('summary')}")
             from layerfuzz import run_fuzz
             fz = run_fuzz(work / "fuzz", n=40, seed=7, require_three=require_three)
             res["layer_fuzz"] = {be: f"{v['passed']}/{v['total']}" for be, v in fz["backends"].items()}

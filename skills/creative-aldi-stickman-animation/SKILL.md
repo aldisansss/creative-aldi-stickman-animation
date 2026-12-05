@@ -131,6 +131,16 @@ Ikuti urutan ini. Buat task list agar progres terlihat.
 4. **Konsep & pembagian adegan** — tulis di `NOTES.md`: hook, alur, lokasi (lingkungan) yang dipakai ulang, karakter, momen visual kunci per kalimat. Isi `storyboard.json`: satu entri per adegan dengan `startWord` (indeks kata) atau `startAt` (frasa). Ikuti `visual-rules/style-rules.md` (adegan ±2–6 dtk, ganti lokasi = transisi, lokasi sama = kamera pindah angle).
 5. **Siapkan karakter, objek, lingkungan** — gunakan prefab (`S.props`) atau buat objek baru dengan primitif. Lingkungan yang dipakai beberapa adegan → taruh di `scenes/lib/*.js` dan impor dari adegan (contoh: `templates/project/scenes/lib/livingroom.js`).
 6. **Kode animasi per adegan** — `scenes/sXX.js` (lihat `docs/SCENE_API.md` + `templates/project/scenes/`). **Bangun lingkungan dulu, baru gerakan kamera.**
+   **Aturan menyusun agar layer tidak terbalik** (engine mengurutkan gambar dari GEOMETRI — susun benda seperti di dunia nyata):
+   - Semua benda = bentuk padat 3D di posisi sebenarnya (`W.box/cylinder/sphere/extrude`, prefab). Jangan memalsukan
+     depan-belakang dengan `layer`, `depthBias`, atau urutan pembuatan objek — urutan gambar dihitung otomatis dari posisi.
+   - `layer: 0` HANYA untuk cangkang ruangan (lantai, dinding, langit-langit). Benda lain biarkan default.
+   - Benda tidak boleh saling menembus: letakkan di ATAS permukaan (alas kotak = tinggi meja), beri jarak ≥ 1 cm.
+   - Karakter berdiri di lantai/permukaan, tidak di dalam benda. Duduk: `pos` di tepi depan dudukan.
+   - Tempelan (poster, jendela, kertas, retakan) = `W.sprite({mode:'fixed'})` dengan `decal: true, parent: <permukaan>`
+     dan jarak 1–2 cm dari permukaan; di permukaan bulat tambahkan `bend`. Jangan pakai sprite billboard untuk tempelan.
+   - Sprite billboard hanya untuk benda "melayang" yang selalu menghadap kamera (awan, ikon, efek).
+   - Cek tata letak dengan `sa.py stills <project> t --overview` sebelum render penuh.
 7. **Atur timeline, gerak karakter, objek, kamera** — sinkronkan dengan `S.at('kata')` / `S.span('frasa')` agar aksi jatuh tepat pada kata yang diucapkan.
 8. **Render** — cek cepat dulu dengan frame diam, lalu render:
    ```bash
@@ -168,5 +178,5 @@ Render yang terhenti dapat dilanjutkan dengan menjalankan perintah yang sama (pr
 - Kamera tidak boleh diam total; jeda diam hanya sangat sebentar (`cam.hold`), handheld halus selalu aktif.
 - Jangan menyalin implementasi skill pihak lain.
 - Jangan mengklaim mode/fitur berjalan sebelum diuji (`check --test`, `stills`, QC).
-- Layer/occlusion: benda tempel di permukaan bulat pakai `bend`; jangan taruh karakter/benda di DALAM benda padat lain
-  kecuali memang duduk/bersandar (lihat `docs/SCENE_API.md` → Posisi karakter & layer). Setelah mengubah engine: `sa.py selftest`.
+- Layer/occlusion: susun benda sebagai bentuk padat di posisi sebenarnya (aturan di langkah 6) — jangan memalsukan
+  urutan dengan `layer`/`depthBias`. Setelah mengubah engine: `sa.py selftest`.

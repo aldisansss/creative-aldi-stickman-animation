@@ -48,7 +48,6 @@ function splitPoly(poly, d, edges) {
   return [side(1), side(-1)];
 }
 
-const MAX_FACE = 0.5;         // m — sisi datar lebih besar dipecah agar urutan painter lebih presisi
 let G_FRAME = 0;              // penghitung render global (semua adegan Lite3D)
 const REG_OBJS = new Set();   // objek yang memegang kanvas wilayah tekstur
 
@@ -154,7 +153,6 @@ export function createLite3D(canvas) {
           if (typeof col === 'function') col = col(t, o, face, fi);
           const b = o.emissive || o.flat ? 1 : bright(n);
           const base = face.idx.map((i) => ({ c: cv[i], uv: o.mesh.uv ? o.mesh.uv[i] : null, w: wv[i] }));
-          // sisi isi (bukan cangkang/decal/bertekstur) yang besar → pecah jadi grid ≤ MAX_FACE agar urutan gambar presisi
           let pieces = [{ poly: base, edges: base.map(() => true) }];
           const texQuad = !!(o.texture && o.mesh.uv && base.length === 4);
           let tnu = 1, tnv = 1;
@@ -165,9 +163,9 @@ export function createLite3D(canvas) {
             const p2 = (v) => Math.min(16, 2 ** Math.ceil(Math.log2(Math.max(1, v))));
             tnu = p2(Math.hypot(B[0] - A[0], B[1] - A[1]) / 1400); tnv = p2(Math.hypot(D[0] - A[0], D[1] - A[1]) / 1400);
           }
-          if ((o.layer >= 1 && !o.decal && !o.texture && base.length === 4) || tnu > 1 || tnv > 1) {
+          if (tnu > 1 || tnv > 1) {
             const [A, B, C, D] = base;
-            const nu = texQuad ? tnu : Math.min(12, Math.ceil(v3.len(v3.sub(B.w, A.w)) / MAX_FACE)), nv = texQuad ? tnv : Math.min(12, Math.ceil(v3.len(v3.sub(D.w, A.w)) / MAX_FACE));
+            const nu = tnu, nv = tnv;
             if (nu > 1 || nv > 1) {
               const bl = (a, b, c, d, u, v) => a * (1 - u) * (1 - v) + b * u * (1 - v) + c * u * v + d * (1 - u) * v;
               const at = (u, v) => { const w = [0, 1, 2].map((k) => bl(A.w[k], B.w[k], C.w[k], D.w[k], u, v)); return { w, c: toCam(w), uv: A.uv ? [bl(A.uv[0], B.uv[0], C.uv[0], D.uv[0], u, v), bl(A.uv[1], B.uv[1], C.uv[1], D.uv[1], u, v)] : null }; };
@@ -215,62 +213,111 @@ export function createLite3D(canvas) {
       }
     }
 
-    // Karakter = papan tegak menghadap kamera. Sisi benda yang MENEMBUS papan (karakter di kursi/meja/kotak)
-    // dipotong oleh bidang papan: bagian di belakang digambar sebelum karakter, bagian di depan sesudahnya.
-    const chars = items.filter((it) => it.kind === 'char');
-    if (chars.length) {
-      const out = [];
-      for (const it of items) {
-        if (it.kind !== 'face' || it.layer < 1 || it.decal) { out.push(it); continue; }
-        let pieces = [it];
-        for (const ch of chars) {
-          const L = Math.hypot(camPos[0] - ch.pos[0], camPos[2] - ch.pos[2]) || 1;
-          const nx = (camPos[0] - ch.pos[0]) / L, nz = (camPos[2] - ch.pos[2]) / L;
-          const next = [];
-          for (const pc of pieces) {
-            const d = pc.poly.map((p) => (p.w[0] - ch.pos[0]) * nx + (p.w[2] - ch.pos[2]) * nz);
-            if (!(d.some((x) => x > 1e-4) && d.some((x) => x < -1e-4))) { next.push(pc); continue; }
-            const us = pc.poly.map((p) => (p.w[0] - ch.pos[0]) * nz - (p.w[2] - ch.pos[2]) * nx), ys = pc.poly.map((p) => p.w[1]);
-            if (Math.min(...us) > ch.h * 0.4 || Math.max(...us) < -ch.h * 0.4 || Math.min(...ys) > ch.pos[1] + ch.h * 1.4 || Math.max(...ys) < ch.pos[1]) { next.push(pc); continue; }
-            const [fr, bk] = splitPoly(pc.poly, d, pc.edges);
-            const avg = (q) => q.reduce((a, p) => a + p.c[2], 0) / q.length;
-            const cen = (q) => v3.mul(q.reduce((a, p) => v3.add(a, p.w), [0, 0, 0]), 1 / q.length);
-            if (bk.poly.length >= 3) next.push({ ...pc, poly: bk.poly, edges: bk.edges, key: Math.max(avg(bk.poly), ch.key + 1e-4), center: cen(bk.poly) });
-            if (fr.poly.length >= 3) next.push({ ...pc, poly: fr.poly, edges: fr.edges, key: Math.min(avg(fr.poly), ch.key - 1e-4), center: cen(fr.poly) });
-          }
-          pieces = next;
+    // ===================== URUTAN GAMBAR: BSP TREE =====================
+    // Semua sisi (dinding, benda, decal) disusun dalam BSP tree → urutan belakang→depan yang BENAR secara geometris
+    // di seluruh layar (sisi yang saling menembus dipotong). Karakter & sprite = papan (polygon) yang disisipkan ke tree;
+    // bila terpotong, tiap potongan digambar dengan clip. Lantai (cangkang datar di bawah kamera) digambar paling awal,
+    // lalu bayangan. Efek (partikel, cahaya) paling akhir.
+    const faces = [], boards = [], fx = [];
+    const floorObjs = new Set();
+    for (const it of items) {
+      if (it.kind === 'face' && it.o.layer === 0 && !it.decal && Math.abs(it.n[1]) > 0.9 && it.center[1] < camPos[1] - 0.01) floorObjs.add(it.o);
+    }
+    const floor = [];
+    for (const it of items) {
+      if (it.kind === 'face') {
+        if (floorObjs.has(it.o) || (it.decal && it.o.parent && floorObjs.has(it.o.parent))) floor.push(it); else faces.push(it);
+      } else if (it.kind === 'char' || it.kind === 'sprite') boards.push(it);
+      else fx.push(it);
+    }
+    // papan karakter: tegak, menghadap kamera (sumbu Y); tinggi disesuaikan agar proyeksinya menutup gambar karakter
+    const mkPt = (w) => ({ w, c: toCam(w), uv: null });
+    for (const it of boards) {
+      let quad;
+      if (it.kind === 'char') {
+        const { pos, h } = it;
+        const L = Math.hypot(camPos[0] - pos[0], camPos[2] - pos[2]) || 1e-6;
+        const rb = [(camPos[2] - pos[2]) / L, 0, -(camPos[0] - pos[0]) / L];
+        const elev = Math.atan2(Math.abs(camPos[1] - (pos[1] + h * 0.5)), L);
+        const Hb = h * 1.15 / Math.max(0.3, Math.cos(elev)), hw = h * 0.65;
+        quad = [v3.add(pos, v3.mul(rb, -hw)), v3.add(pos, v3.mul(rb, hw)), v3.add(v3.add(pos, v3.mul(rb, hw)), [0, Hb, 0]), v3.add(v3.add(pos, v3.mul(rb, -hw)), [0, Hb, 0])];
+      } else {
+        const o = it.o, [w, h] = o.size, base = it.pos;
+        const y0 = o.anchor === 'center' ? -h / 2 : 0;
+        const at = (x, y) => v3.add(base, v3.add(v3.mul(r, x), v3.mul(u, y)));
+        quad = [at(-w / 2, y0), at(w / 2, y0), at(w / 2, y0 + h), at(-w / 2, y0 + h)];
+      }
+      const poly = clipNear(quad.map(mkPt));
+      if (poly.length >= 3) it.board = poly;
+    }
+
+    const planeOf = (it) => ({ n: it.n, d: v3.dot(it.n, it.center) });
+    const EPS = 1e-4;
+    const avgZ = (poly) => poly.reduce((a, p) => a + p.c[2], 0) / poly.length;
+    const cenOf = (poly) => v3.mul(poly.reduce((a, p) => v3.add(a, p.w), [0, 0, 0]), 1 / poly.length);
+    // klasifikasi poligon terhadap bidang: 1 depan, -1 belakang, 0 sebidang, 2 menyilang (+ jarak titik)
+    const classify = (poly, pl) => {
+      let fr = false, bk = false; const d = poly.map((p) => v3.dot(pl.n, p.w) - pl.d);
+      for (const x of d) { if (x > EPS) fr = true; else if (x < -EPS) bk = true; }
+      return { side: fr && bk ? 2 : fr ? 1 : bk ? -1 : 0, d };
+    };
+    const splitFace = (it, d) => {
+      const [fr, bk] = splitPoly(it.poly, d, it.edges || it.poly.map(() => true));
+      const mk = (q) => (q.poly.length >= 3 ? { ...it, poly: q.poly, edges: q.edges, center: cenOf(q.poly), key: avgZ(q.poly) } : null);
+      return [mk(fr), mk(bk)];
+    };
+    // bangun BSP (iteratif; pemisah: cangkang dulu, lalu kandidat dengan potongan paling sedikit)
+    const root = { list: faces };
+    const stack = [root];
+    while (stack.length) {
+      const node = stack.pop();
+      const list = node.list; delete node.list;
+      if (!list.length) { node.leaf = true; node.items = []; continue; }
+      let best = 0;
+      const shellIdx = list.findIndex((f) => f.o.layer === 0 && !f.decal);
+      if (shellIdx >= 0) best = shellIdx;
+      else if (list.length > 2) {
+        let bestScore = Infinity;
+        const step = Math.max(1, Math.floor(list.length / 5));
+        for (let c = 0; c < list.length && c < step * 5; c += step) {
+          const pl = planeOf(list[c]); let sp = 0, fr = 0, bk = 0;
+          for (const f of list) { const k = classify(f.poly, pl).side; if (k === 2) sp++; else if (k === 1) fr++; else if (k === -1) bk++; }
+          const score = sp * 4 + Math.abs(fr - bk);
+          if (score < bestScore) { bestScore = score; best = c; }
         }
-        out.push(...pieces);
       }
-      items.length = 0; items.push(...out);
-    }
-
-    // Cangkang (layer 0: lantai/dinding/langit-langit) biasanya selalu di belakang isi adegan. Tetapi bila sebuah
-    // isi (karakter/objek/sprite) berada di SISI SEBERANG bidang cangkang dari kamera (mis. karakter di balik dinding),
-    // cangkang itu harus menutupinya → face cangkang dinaikkan ke layer isi dan digambar tepat setelah isi terdekat di baliknya.
-    const refPt = (it) => it.kind === 'char' ? v3.add(it.pos, [0, it.h * 0.5, 0]) : it.kind === 'sprite' ? it.pos : it.kind === 'face' ? it.center : null;
-    const content = items.filter((it) => it.layer >= 1 && !it.decal && refPt(it));
-    for (const sh of items) {
-      if (sh.kind !== 'face' || sh.layer !== 0 || sh.decal) continue;
-      let minKey = Infinity;
-      for (const it of content) {
-        if (it.o === sh.o) continue;
-        if (v3.dot(sh.n, v3.sub(refPt(it), sh.center)) < -0.02) minKey = Math.min(minKey, it.key); // sh.n menghadap kamera
+      const sp = list[best], pl = planeOf(sp);
+      const on = [sp], front = [], back = [];
+      for (let k = 0; k < list.length; k++) {
+        if (k === best) continue;
+        const f = list[k], c = classify(f.poly, pl);
+        if (c.side === 0) on.push(f); else if (c.side === 1) front.push(f); else if (c.side === -1) back.push(f);
+        else { const [a, b] = splitFace(f, c.d); if (a) front.push(a); if (b) back.push(b); }
       }
-      if (minKey < Infinity) { sh.layer = 1; sh.key = Math.min(sh.key, minKey - 1e-3); sh.promoted = true; }
+      on.sort((a, b) => (a.decal ? 1 : 0) - (b.decal ? 1 : 0) || (a.o.decalOrder || 0) - (b.o.decalOrder || 0));
+      node.plane = pl; node.on = on; node.front = { list: front }; node.back = { list: back };
+      stack.push(node.front, node.back);
     }
-
-    // decal: digambar tepat setelah induknya (ikut layer induk, termasuk bila induk dinaikkan)
-    const parentKey = new Map(), parentLayer = new Map();
-    for (const it of items) if (it.kind === 'face' && !it.decal) { const k = parentKey.get(it.o); if (k === undefined || it.key < k) parentKey.set(it.o, it.key); parentLayer.set(it.o, Math.max(parentLayer.get(it.o) ?? 0, it.layer)); }
-    for (const it of items) if (it.decal && it.o.parent && parentKey.has(it.o.parent)) { it.key = parentKey.get(it.o.parent) - 1e-4 - (it.o.decalOrder || 0) * 1e-5; it.layer = parentLayer.get(it.o.parent); }
-
-    items.sort((a, b) => a.layer - b.layer || b.key - a.key);
+    // sisipkan papan karakter/sprite (dipotong bila melintasi bidang)
+    for (const it of boards) {
+      if (!it.board) continue;
+      const q = [{ node: root, poly: it.board }];
+      let pieces = 0;
+      while (q.length) {
+        const { node, poly } = q.pop();
+        if (node.leaf) { node.items.push({ it, poly, z: avgZ(poly) }); pieces++; continue; }
+        const c = classify(poly, node.plane);
+        if (c.side === 2) {
+          const [fr, bk] = splitPoly(poly, c.d, null);
+          if (fr.poly.length >= 3) q.push({ node: node.front, poly: fr.poly });
+          if (bk.poly.length >= 3) q.push({ node: node.back, poly: bk.poly });
+        } else q.push({ node: c.side === -1 ? node.back : node.front, poly });
+      }
+      it.pieces = pieces;
+    }
 
     const olw = (z) => env.outlineW * S * clamp(3 / Math.max(0.3, z), 0.45, 2.2);
-    let shadowsDrawn = false;
     const drawShadows = () => {
-      shadowsDrawn = true;
       if (!shadows.length) return;
       if (shadowCanvas.width !== W || shadowCanvas.height !== H) { shadowCanvas.width = W; shadowCanvas.height = H; }
       sctx.clearRect(0, 0, W, H);
@@ -282,16 +329,30 @@ export function createLite3D(canvas) {
       }
       ctx.save(); ctx.globalAlpha = env.shadow; ctx.drawImage(shadowCanvas, 0, 0); ctx.restore();
     };
+    const drawBoard = (b) => {
+      const draw = () => (b.it.kind === 'char' ? drawChar(b.it) : drawSprite(b.it));
+      if (b.it.pieces <= 1) { draw(); return; }
+      const pts = b.poly.map((p) => proj(p.c));
+      ctx.save(); ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); ctx.closePath(); ctx.clip(); draw(); ctx.restore();
+    };
 
-    for (const it of items) {
-      if (!shadowsDrawn && it.layer >= 1) drawShadows();
-      if (it.kind === 'face') drawFace(it);
-      else if (it.kind === 'char') drawChar(it);
-      else if (it.kind === 'sprite') drawSprite(it);
-      else if (it.kind === 'light') drawLight(it);
-      else if (it.kind === 'particles') drawParticles(it);
+    // 1) lantai (jauh → dekat) + decal lantai, 2) bayangan
+    floor.sort((a, b) => (a.decal ? 1 : 0) - (b.decal ? 1 : 0) || b.key - a.key);
+    for (const it of floor) drawFace(it);
+    drawShadows();
+    // 3) BSP belakang → depan
+    const walk = [{ node: root, phase: 0 }];
+    while (walk.length) {
+      const top = walk.pop(), node = top.node;
+      if (node.leaf) { node.items.sort((a, b) => b.z - a.z); for (const b of node.items) drawBoard(b); continue; }
+      const camFront = v3.dot(node.plane.n, camPos) - node.plane.d >= 0;
+      const near = camFront ? node.front : node.back, far = camFront ? node.back : node.front;
+      if (top.phase === 0) { walk.push({ node, phase: 1 }); walk.push({ node: far, phase: 0 }); }
+      else { for (const f of node.on) drawFace(f); walk.push({ node: near, phase: 0 }); }
     }
-    if (!shadowsDrawn) drawShadows();
+    // 4) efek
+    fx.sort((a, b) => a.layer - b.layer || b.key - a.key);
+    for (const it of fx) { if (it.kind === 'light') drawLight(it); else if (it.kind === 'particles') drawParticles(it); }
     // buang kanvas wilayah yang tidak dipakai beberapa frame terakhir — termasuk milik adegan lain (mencegah memori menumpuk)
     for (const o of REG_OBJS) { for (const [k2, r] of o._reg) if (r.used < frameNo - 3) { r.c.width = r.c.height = 0; o._reg.delete(k2); } if (!o._reg.size) REG_OBJS.delete(o); }
 
