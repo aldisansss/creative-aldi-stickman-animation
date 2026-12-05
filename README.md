@@ -25,6 +25,9 @@ python install.py            # Windows: py install.py
 Prasyarat: Python 3.9+, FFmpeg ([ffmpeg.org](https://ffmpeg.org/download.html)), Node.js opsional untuk Three.js ([nodejs.org](https://nodejs.org)),
 Blender ≥ 4.2 opsional untuk mode semi-realistis ([blender.org](https://www.blender.org/download/)).
 Tambahkan `--system-deps` agar installer memasang FFmpeg/Node.js lewat winget / Homebrew / apt.
+`python install.py --plan` menampilkan rencana + status Blender (siap / perlu diinstal / tidak disarankan beserta alasannya)
+tanpa mengubah apa pun. Tambahkan `--blender` agar installer memasang Blender (mode semi-realistis) dari sumber resmi bila
+komputer mumpuni.
 
 ### Claude.ai (chat)
 **Cara termudah:** minta Claude di chat untuk membuatkan/mengirim file `creative-aldi-stickman-animation.skill`

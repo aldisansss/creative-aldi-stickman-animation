@@ -12,7 +12,12 @@ Opsi:
     --project-dir PATH     folder project untuk --scope project (default: folder kerja saat ini)
     --system-deps          izinkan instal FFmpeg/Node.js lewat package manager resmi OS (winget / Homebrew / apt)
     --no-three             lewati three.js (engine 3D memakai Lite3D bawaan)
-    --skip-test            lewati self-test
+    --blender              izinkan instal/perbarui Blender (Eevee, mode semi-realistis) dari sumber resmi bila komputer
+                           mumpuni: winget BlenderFoundation.Blender / brew --cask blender / snap blender
+    --plan                 hanya tampilkan rencana + status (termasuk kelayakan Blender & alasannya), lalu keluar
+    --skip-test            lewati self-test (termasuk uji render Blender)
+
+Engine 3D di Claude Code: Blender Eevee (bila terpasang & lolos uji render) → Three.js → Lite3D.
 
 Semua unduhan HANYA dari sumber resmi:
     Python packages  → PyPI (pypi.org) ke dalam venv milik skill (.venv) — tidak mengubah Python sistem
@@ -20,12 +25,15 @@ Semua unduhan HANYA dari sumber resmi:
     three.js         → registry npm resmi (registry.npmjs.org) ke node_modules milik skill
     FFmpeg / Node.js → hanya dengan --system-deps, via winget (Gyan.FFmpeg yang ditautkan ffmpeg.org, OpenJS.NodeJS.LTS),
                        Homebrew, atau apt; atau unduh manual dari ffmpeg.org / nodejs.org
+    Blender          → hanya dengan --blender, via winget (BlenderFoundation.Blender), Homebrew cask, atau snap;
+                       atau unduh manual dari https://www.blender.org/download/
 """
 from __future__ import annotations
 
 import argparse
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -62,13 +70,50 @@ def venv_python(d: Path) -> Path:
     return d / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 
 
+def blender_status(bb) -> dict:
+    """Status Blender SEBELUM instal: ada/tidak, versi, kelayakan hardware, dan alasan bila tidak dipakai."""
+    path = bb.find_blender()
+    ver = bb.blender_version(path) if path else None
+    hw = bb.hardware_info()
+    gpus = ", ".join(g["name"] for g in hw.get("gpus", [])) or "tidak terdeteksi"
+    ram = hw.get("ram_gb")
+    why_hw = []
+    if not hw.get("hardware_ok"):
+        if not hw.get("gpus") or all(re.search(r"basic render|llvmpipe|swiftshader|software|virtual|vmware|virtualbox|parallels", g["name"], re.I) for g in hw["gpus"]):
+            why_hw.append("tidak ada GPU asli (hanya GPU software/virtual) — Eevee butuh GPU")
+        if ram is not None and ram < 8:
+            why_hw.append(f"RAM {ram} GB < 8 GB")
+    st = {"path": path, "version": ".".join(map(str, ver)) if ver else None, "hw_ok": bool(hw.get("hardware_ok")),
+          "gpus": gpus, "ram": ram, "why_hw": "; ".join(why_hw) or None}
+    min_v = bb.MIN_VERSION
+    if path and ver and ver >= min_v:
+        st["case"] = "ready"
+        st["text"] = f"Blender {st['version']} terdeteksi → diuji render Eevee setelah instal; lolos = engine 3D default"
+    elif path:
+        st["case"] = "old"
+        st["text"] = (f"Blender {st['version'] or '?'} terlalu lama (butuh ≥ {min_v[0]}.{min_v[1]} untuk Eevee Next) → "
+                      + ("perbarui dengan --blender" if st["hw_ok"] else f"komputer kurang mumpuni ({st['why_hw']}) → Three.js"))
+    elif st["hw_ok"]:
+        st["case"] = "install"
+        st["text"] = (f"Blender belum terpasang; komputer MUMPUNI (GPU: {gpus}; RAM: {ram} GB) → DISARANKAN instal Blender "
+                      "(tambahkan --blender, ±400 MB dari sumber resmi). Tanpa Blender → Three.js")
+    else:
+        st["case"] = "weak"
+        st["text"] = f"Blender tidak disarankan: komputer kurang mumpuni ({st['why_hw'] or 'hardware tidak terdeteksi'}) → Three.js"
+    return st
+
+
 def system_install(tool: str) -> bool:
     osname = platform.system()
     if osname == "Windows" and shutil.which("winget"):
-        pkg = {"ffmpeg": "Gyan.FFmpeg", "node": "OpenJS.NodeJS.LTS"}[tool]
+        pkg = {"ffmpeg": "Gyan.FFmpeg", "node": "OpenJS.NodeJS.LTS", "blender": "BlenderFoundation.Blender"}[tool]
         cmd = ["winget", "install", "--id", pkg, "-e", "--accept-source-agreements", "--accept-package-agreements"]
     elif osname == "Darwin" and shutil.which("brew"):
-        cmd = ["brew", "install", {"ffmpeg": "ffmpeg", "node": "node"}[tool]]
+        cmd = ["brew", "install"] + (["--cask", "blender"] if tool == "blender" else [{"ffmpeg": "ffmpeg", "node": "node"}[tool]])
+    elif osname == "Linux" and tool == "blender":
+        if not shutil.which("snap"):  # paket apt sering versi lama (< 4.2) → arahkan ke blender.org
+            return False
+        cmd = ["sudo", "snap", "install", "blender", "--classic"]
     elif osname == "Linux" and shutil.which("apt-get"):
         cmd = ["sudo", "apt-get", "install", "-y", {"ffmpeg": "ffmpeg", "node": "nodejs npm"}[tool]]
         cmd = cmd[:-1] + cmd[-1].split()
@@ -132,6 +177,8 @@ def main():
     ap.add_argument("--system-deps", action="store_true")
     ap.add_argument("--no-three", action="store_true")
     ap.add_argument("--skip-test", action="store_true")
+    ap.add_argument("--blender", action="store_true", help="izinkan instal/perbarui Blender dari sumber resmi bila komputer mumpuni")
+    ap.add_argument("--plan", action="store_true", help="hanya tampilkan rencana & status lalu keluar")
     a = ap.parse_args()
 
     if sys.version_info < (3, 9):
@@ -145,6 +192,10 @@ def main():
     say(f"Python           : {sys.version.split()[0]} ({sys.executable})")
     say(f"FFmpeg/FFprobe   : {'ada' if have['ffmpeg'] and have['ffprobe'] else 'TIDAK ADA'}")
     say(f"Node.js/npm      : {'ada' if have['node'] and have['npm'] else 'tidak ada (three.js dilewati → Lite3D)'}")
+    sys.path.insert(0, str(SRC / "scripts"))
+    import blender_bridge as bb  # noqa: E402 (stdlib saja; deteksi tanpa menginstal apa pun)
+    bl = blender_status(bb)
+    say(f"Blender (Eevee)  : {bl['text']}")
     say("Akan dilakukan   :")
     say("  1. salin skill ke folder tujuan")
     say("  2. buat venv di folder skill + pip install playwright pillow numpy (PyPI resmi)")
@@ -153,8 +204,16 @@ def main():
         say("  4. npm install three (registry npm resmi) → engine/vendor/")
     if a.system_deps:
         say("  +  instal FFmpeg/Node.js yang belum ada via package manager resmi OS")
-    say("  5. self-test render (2D, 3D Lite, 3D Three.js, audio, ekspor MP4)")
+    if a.blender and bl["case"] in ("install", "old") and bl["hw_ok"]:
+        say("  +  instal/perbarui Blender via package manager resmi OS (winget / Homebrew cask / snap)")
+    elif a.blender and not bl["hw_ok"] and bl["case"] != "ready":
+        say(f"  (--blender diabaikan: {bl['why_hw'] or 'komputer kurang mumpuni'})")
+    say("  5. self-test render (2D, 3D Lite, 3D Three.js, audio, ekspor MP4) + uji render Blender Eevee (bila ada)")
     say("  6. buat dist/creative-aldi-stickman-animation.skill (+ .zip cadangan) untuk Claude.ai")
+    if a.plan:
+        say("\n(--plan: tidak ada yang diubah. Sampaikan rencana di atas ke user; setelah setuju jalankan dengan --yes"
+            + (" --blender" if bl["case"] in ("install", "old") and bl["hw_ok"] else "") + ")")
+        sys.exit(0)
     if not a.yes:
         try:
             ans = input("\nLanjutkan? [y/N] ")
@@ -173,6 +232,14 @@ def main():
     if not a.no_three and not (have["node"] and have["npm"]) and a.system_deps:
         system_install("node")
         have["node"], have["npm"] = bool(shutil.which("node")), bool(shutil.which("npm"))
+
+    if a.blender and bl["case"] in ("install", "old") and bl["hw_ok"]:
+        say("\n[0] Blender (sumber resmi)…")
+        if system_install("blender"):
+            say("  Blender terpasang.")
+        else:
+            say("  ! Blender tidak bisa dipasang otomatis di sistem ini. Unduh manual: https://www.blender.org/download/ "
+                "lalu jalankan ulang installer. Sementara itu engine 3D memakai Three.js.")
 
     say("\n[1] Menyalin skill…")
     dest_root.mkdir(parents=True, exist_ok=True)
@@ -209,6 +276,32 @@ def main():
         args = [vpy, dest / "tests" / "selftest.py"] + (["--three"] if three_ok else [])
         test_ok = run(args, check=False).returncode == 0
 
+    # uji Blender nyata → menentukan engine 3D default (disimpan untuk `sa.py new`)
+    sys.path.insert(0, str(dest / "scripts"))
+    blp = None
+    if not a.skip_test:
+        say("\n[5b] Uji render Blender Eevee…")
+        try:
+            blp = bb.probe_blender(test=True)
+            if blp.get("tested"):
+                import json
+                (dest / ".blender_probe.json").write_text(json.dumps({**blp, "verified": bool(blp.get("ok"))}, indent=2), encoding="utf-8")
+            say(f"  {blp.get('reason')}")
+        except Exception as e:  # noqa
+            say(f"  ! uji Blender gagal: {e}")
+    if blp and blp.get("ok"):
+        engine = f"Blender Eevee (semi-realistis) — {blp.get('reason')}"
+    else:
+        if blp and blp.get("path"):
+            why = blp.get("reason")
+        elif bl["case"] == "install":
+            why = "Blender belum terpasang (komputer mumpuni — jalankan ulang dengan --blender untuk memasangnya)"
+        elif a.skip_test and bl["case"] == "ready":
+            why = "belum diuji (--skip-test) — jalankan: sa.py check --test"
+        else:
+            why = bl["why_hw"] or bl["text"]
+        engine = f"{'Three.js' if three_ok else 'Lite3D'} — Blender tidak dipakai: {why}"
+
     say("\n[6] Membuat paket untuk Claude.ai…")
     sk, z = build_packages(dest, REPO / "dist")
     size = sk.stat().st_size / 1e6
@@ -220,6 +313,7 @@ def main():
     say(f"              cadangan: upload {z} di Customize → Skills → + → Create skill → Upload a skill")
     say("              (pastikan 'Code execution and file creation' aktif di Settings → Capabilities)")
     say(f"three.js    : {'terpasang & ikut di paket' if three_ok else 'tidak terpasang (Lite3D dipakai)'}")
+    say(f"Engine 3D   : {engine}")
     if test_ok is not None:
         say(f"Self-test   : {'LULUS' if test_ok else 'GAGAL — lihat log di atas'}")
     if not shutil.which("ffmpeg"):
