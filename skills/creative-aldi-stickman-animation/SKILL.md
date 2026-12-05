@@ -168,3 +168,5 @@ Render yang terhenti dapat dilanjutkan dengan menjalankan perintah yang sama (pr
 - Kamera tidak boleh diam total; jeda diam hanya sangat sebentar (`cam.hold`), handheld halus selalu aktif.
 - Jangan menyalin implementasi skill pihak lain.
 - Jangan mengklaim mode/fitur berjalan sebelum diuji (`check --test`, `stills`, QC).
+- Layer/occlusion: benda tempel di permukaan bulat pakai `bend`; jangan taruh karakter/benda di DALAM benda padat lain
+  kecuali memang duduk/bersandar (lihat `docs/SCENE_API.md` → Posisi karakter & layer). Setelah mengubah engine: `sa.py selftest`.

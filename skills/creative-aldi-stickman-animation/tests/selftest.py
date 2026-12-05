@@ -132,6 +132,12 @@ def run_selftest(work: Path, quick: bool = False, require_three: bool = False) -
             res["layer_cases"] = {be: {k: v.get("ok") for k, v in o.items()} for be, o in lt["backends"].items()}
             if not lt["ok"]:
                 res["errors"].append(f"layertest gagal: {res['layer_cases']} {lt['errors'][:2]}")
+            from layerfuzz import run_fuzz
+            fz = run_fuzz(work / "fuzz", n=40, seed=7, require_three=require_three)
+            res["layer_fuzz"] = {be: f"{v['passed']}/{v['total']}" for be, v in fz["backends"].items()}
+            if not fz["ok"]:
+                res["layers"] = False
+                res["errors"].append(f"layerfuzz gagal: {[(be, v['fails'][:3]) for be, v in fz['backends'].items() if v['fails']]}")
         except Exception as e:
             res["layers"] = False; res["errors"].append(f"layertest: {e}")
     return res

@@ -57,6 +57,7 @@ Adegan boleh `import` modul lokal project (mis. `import { livingRoom } from './l
 | `W.group({pos, rot, scale})` | wadah; anak pakai `parent: group` |
 | `W.sprite({pos, size:[w,h], anchor:'bottom'\|'center', draw(ctx,t,o)})` | gambar 2D yang selalu menghadap kamera; di `draw`, 1 unit = 1 meter, y ke bawah (gambar ke atas pakai y negatif) |
 | `W.sprite({mode:'fixed', rot, size, draw})` | bidang bergambar tetap di dunia (poster, papan, tiket) |
+| `W.sprite({mode:'fixed', ..., bend:{radius, axis:'x'\|'y'}})` | decal yang **melengkung mengikuti silinder** (jendela/retakan/logo di badan pesawat, tiang, tong). `axis` = sumbu lokal yang sejajar sumbu silinder; `pos` = titik singgung di permukaan (+1–5 mm). **Wajib** untuk benda tempel di permukaan bulat — bidang datar akan melayang di tepinya. |
 | `W.light({pos, color, radius, intensity})` | glow cahaya (lampu, senter, api) |
 | `W.particles({origin, spread, count, velocity, gravity, life, size, color, kind:'dot'\|'streak', start, loop})` | debu, percikan, hujan, confetti |
 
@@ -94,6 +95,9 @@ Karakter digambar sebagai billboard 2D yang otomatis menghadap kiri/kanan/depan/
   Untuk duduk, taruh `pos` di tepi depan dudukan (sisi yang menghadap kamera) dan kosongkan kursi di antara kamera & karakter.
 - Target kamera `{ obj: 'id_karakter', offset }` dihitung dari KAKI; pakai `target: karakter` (otomatis setinggi dada) atau tambahkan tinggi dada ke offset (`0.72 × height`).
 - Periksa dengan `sa.py stills <project> t --overview` bila ragu karakter berada di dalam objek lain.
+- Jangan membuat dua benda padat saling menembus (kotak menembus silinder, dsb.). Three.js tetap benar, tetapi Lite3D
+  (painter) tidak bisa menjamin urutan gambarnya. Karakter di kursi/meja aman (papan karakter memotong benda yang ditembusnya).
+- Benda tempel di permukaan lengkung (jendela pesawat, retakan, logo di tong) → `mode:'fixed'` + `bend` (lihat tabel primitif).
 
 **Pose**: `idle stand point pointUp wave cheer shrug think handsHips scared surprised laugh sad carry push reach sit crouch sneak facepalm angry holdUp lieDown` + prosedural `walk run talk panic laughHard drill/work` (pakai `speed`). Pose kustom: objek `{armR:[bahu,siku], armL, legR:[pinggul,lutut], legL, lean, headTilt, bodyY, squash}` (derajat).
 

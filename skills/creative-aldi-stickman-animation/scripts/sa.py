@@ -4,6 +4,7 @@
   python sa.py check [--test]                     cek lingkungan (+ uji render nyata)
   python sa.py selftest [--three]                 uji fondasi teknis lengkap (termasuk uji layer)
   python sa.py layertest [--three] [--keep DIR]    uji akurasi layer/occlusion (lantai, dinding, karakter, silinder)
+  python sa.py layerfuzz [--n 60 --seed 1] [--three] [--keep DIR]   uji ACAK layer (raycast) berbagai kondisi
   python sa.py new <nama> --audio a.mp3 [--transcript t.json | --script naskah.txt] [--aspect 9:16 --res 1080p --fps 30 --root DIR]
   python sa.py words <project> --transcript t.json
   python sa.py align <project> --audio audio/narration.mp3 --script script.txt
@@ -51,6 +52,8 @@ def main():
     }
     if cmd == "selftest":
         sys.exit(subprocess.call([py, str(SKILL / "tests" / "selftest.py"), *rest]))
+    if cmd == "layerfuzz":
+        sys.exit(subprocess.call([py, str(SKILL / "tests" / "layerfuzz.py"), *rest]))
     if cmd == "layertest":
         sys.exit(subprocess.call([py, str(SKILL / "tests" / "layertest.py"), *rest]))
     if cmd == "stills":

@@ -32,6 +32,24 @@ function clipNear(poly) {
   return out;
 }
 
+// Potong poligon (titik {c,w,uv}) dengan bidang: d[i] = jarak bertanda titik i. Mengembalikan [depan(d>=0), belakang(d<0)].
+// edges[i] = apakah sisi i→i+1 adalah tepi asli (untuk outline); sisi potongan baru = false.
+function splitPoly(poly, d, edges) {
+  const lerpP = (a, b, k) => ({ c: v3.lerp(a.c, b.c, k), w: v3.lerp(a.w, b.w, k), uv: a.uv && b.uv ? [a.uv[0] + (b.uv[0] - a.uv[0]) * k, a.uv[1] + (b.uv[1] - a.uv[1]) * k] : null });
+  const side = (sg) => {
+    const out = [], fl = [];
+    for (let i = 0; i < poly.length; i++) {
+      const j = (i + 1) % poly.length, a = poly[i], b = poly[j], ina = sg * d[i] >= 0, inb = sg * d[j] >= 0, f = edges ? edges[i] : true;
+      if (ina) { out.push(a); fl.push(f); }
+      if (ina !== inb) { const k = d[i] / (d[i] - d[j]); out.push(lerpP(a, b, k)); fl.push(ina ? false : f); }
+    }
+    return { poly: out, edges: fl };
+  };
+  return [side(1), side(-1)];
+}
+
+const MAX_FACE = 0.5; // m — sisi datar lebih besar dipecah agar urutan painter lebih presisi
+
 function convexHull2(pts) { // [x,z]
   const p = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
@@ -127,14 +145,32 @@ export function createLite3D(canvas) {
           const center = v3.mul(wp.reduce((a, b) => v3.add(a, b), [0, 0, 0]), 1 / wp.length);
           const toEye = v3.sub(camPos, center);
           if (v3.dot(n, toEye) < 0) { if (!o.doubleSided) return; n = v3.mul(n, -1); }
-          let poly = face.idx.map((i) => ({ c: cv[i], uv: o.mesh.uv ? o.mesh.uv[i] : null, w: wv[i] }));
-          poly = clipNear(poly);
-          if (poly.length < 3) return;
-          const z = poly.reduce((a, p) => a + p.c[2], 0) / poly.length;
           let col = face.color || (face.cap === 'top' && o.params.capColor) || o.color;
           if (typeof col === 'function') col = col(t, o, face, fi);
           const b = o.emissive || o.flat ? 1 : bright(n);
-          items.push({ kind: 'face', layer: o.layer, key: z + (o.depthBias || 0), o, poly, col, b, dist: v3.len(toEye), decal: o.decal, smooth: o.smooth, n, center });
+          const base = face.idx.map((i) => ({ c: cv[i], uv: o.mesh.uv ? o.mesh.uv[i] : null, w: wv[i] }));
+          // sisi isi (bukan cangkang/decal/bertekstur) yang besar → pecah jadi grid ≤ MAX_FACE agar urutan gambar presisi
+          let pieces = [{ poly: base, edges: base.map(() => true) }];
+          if (o.layer >= 1 && !o.decal && !o.texture && base.length === 4) {
+            const [A, B, C, D] = base;
+            const nu = Math.min(12, Math.ceil(v3.len(v3.sub(B.w, A.w)) / MAX_FACE)), nv = Math.min(12, Math.ceil(v3.len(v3.sub(D.w, A.w)) / MAX_FACE));
+            if (nu > 1 || nv > 1) {
+              const at = (u, v) => { const w = [0, 1, 2].map((k) => A.w[k] * (1 - u) * (1 - v) + B.w[k] * u * (1 - v) + C.w[k] * u * v + D.w[k] * (1 - u) * v); return { w, c: toCam(w), uv: null }; };
+              pieces = [];
+              for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
+                const u0 = i / nu, u1 = (i + 1) / nu, v0 = j / nv, v1 = (j + 1) / nv;
+                pieces.push({ poly: [at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)], edges: [j === 0, i === nu - 1, j === nv - 1, i === 0] });
+              }
+            }
+          }
+          for (const pc of pieces) {
+            const clipped = clipNear(pc.poly);
+            if (clipped.length < 3) continue;
+            const edges = clipped.length === pc.poly.length && clipped.every((q, k) => q === pc.poly[k]) ? pc.edges : null;
+            const z = clipped.reduce((a, p) => a + p.c[2], 0) / clipped.length;
+            const cen = v3.mul(clipped.reduce((a, p) => v3.add(a, p.w), [0, 0, 0]), 1 / clipped.length);
+            items.push({ kind: 'face', layer: o.layer, key: z + (o.depthBias || 0), o, poly: clipped, edges, col, b, dist: v3.len(toEye), decal: o.decal, smooth: o.smooth, n, center: cen });
+          }
         });
       } else if (o.type === 'character') {
         const s = o._state; if (!s) continue;
@@ -162,6 +198,36 @@ export function createLite3D(canvas) {
         const c = toCam(o.origin);
         items.push({ kind: 'particles', layer: o.layer, key: c[2], o });
       }
+    }
+
+    // Karakter = papan tegak menghadap kamera. Sisi benda yang MENEMBUS papan (karakter di kursi/meja/kotak)
+    // dipotong oleh bidang papan: bagian di belakang digambar sebelum karakter, bagian di depan sesudahnya.
+    const chars = items.filter((it) => it.kind === 'char');
+    if (chars.length) {
+      const out = [];
+      for (const it of items) {
+        if (it.kind !== 'face' || it.layer < 1 || it.decal) { out.push(it); continue; }
+        let pieces = [it];
+        for (const ch of chars) {
+          const L = Math.hypot(camPos[0] - ch.pos[0], camPos[2] - ch.pos[2]) || 1;
+          const nx = (camPos[0] - ch.pos[0]) / L, nz = (camPos[2] - ch.pos[2]) / L;
+          const next = [];
+          for (const pc of pieces) {
+            const d = pc.poly.map((p) => (p.w[0] - ch.pos[0]) * nx + (p.w[2] - ch.pos[2]) * nz);
+            if (!(d.some((x) => x > 1e-4) && d.some((x) => x < -1e-4))) { next.push(pc); continue; }
+            const us = pc.poly.map((p) => (p.w[0] - ch.pos[0]) * nz - (p.w[2] - ch.pos[2]) * nx), ys = pc.poly.map((p) => p.w[1]);
+            if (Math.min(...us) > ch.h * 0.4 || Math.max(...us) < -ch.h * 0.4 || Math.min(...ys) > ch.pos[1] + ch.h * 1.4 || Math.max(...ys) < ch.pos[1]) { next.push(pc); continue; }
+            const [fr, bk] = splitPoly(pc.poly, d, pc.edges);
+            const avg = (q) => q.reduce((a, p) => a + p.c[2], 0) / q.length;
+            const cen = (q) => v3.mul(q.reduce((a, p) => v3.add(a, p.w), [0, 0, 0]), 1 / q.length);
+            if (bk.poly.length >= 3) next.push({ ...pc, poly: bk.poly, edges: bk.edges, key: Math.max(avg(bk.poly), ch.key + 1e-4), center: cen(bk.poly) });
+            if (fr.poly.length >= 3) next.push({ ...pc, poly: fr.poly, edges: fr.edges, key: Math.min(avg(fr.poly), ch.key - 1e-4), center: cen(fr.poly) });
+          }
+          pieces = next;
+        }
+        out.push(...pieces);
+      }
+      items.length = 0; items.push(...out);
     }
 
     // Cangkang (layer 0: lantai/dinding/langit-langit) biasanya selalu di belakang isi adegan. Tetapi bila sebuah
@@ -228,8 +294,15 @@ export function createLite3D(canvas) {
         const fill = shadeColor(it.col, it.b, it.dist);
         ctx.fillStyle = fill; ctx.fill();
         ctx.lineJoin = 'round';
-        if (o.outline && !it.smooth) { ctx.strokeStyle = typeof o.outline === 'string' ? o.outline : env.outline; ctx.lineWidth = olw(it.key); ctx.stroke(); }
-        else { ctx.strokeStyle = fill; ctx.lineWidth = 1.2; ctx.stroke(); } // tutup celah antialias
+        if (o.outline && !it.smooth && !it.edges) { ctx.strokeStyle = typeof o.outline === 'string' ? o.outline : env.outline; ctx.lineWidth = olw(it.key); ctx.stroke(); }
+        else {
+          ctx.strokeStyle = fill; ctx.lineWidth = 1.2; ctx.stroke(); // tutup celah antialias
+          if (o.outline && !it.smooth && it.edges) { // potongan: outline hanya di tepi asli
+            ctx.beginPath();
+            for (let i = 0; i < pts.length; i++) if (it.edges[i]) { const q = pts[i], r2 = pts[(i + 1) % pts.length]; ctx.moveTo(q[0], q[1]); ctx.lineTo(r2[0], r2[1]); }
+            ctx.strokeStyle = typeof o.outline === 'string' ? o.outline : env.outline; ctx.lineWidth = olw(it.key); ctx.stroke();
+          }
+        }
       }
       ctx.globalAlpha = 1;
     }

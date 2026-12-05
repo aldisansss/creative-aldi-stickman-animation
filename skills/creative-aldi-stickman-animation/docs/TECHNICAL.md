@@ -52,8 +52,18 @@ Kedua backend harus menghasilkan urutan tutup-menutup yang SAMA. Aturannya:
 - **Lite3D (painter)**: layer 0 digambar dulu, lalu isi diurutkan dari jauh ke dekat. Bila ada isi di SISI SEBERANG
   bidang cangkang dari kamera (mis. karakter di balik dinding), face cangkang itu dinaikkan ke layer isi dan digambar
   tepat setelah isi yang ada di baliknya. Decal ikut layer induknya.
-- **Uji**: `python scripts/sa.py layertest [--three] [--keep DIR]` (juga dijalankan oleh `selftest`). Kasus baru untuk
-  bug layer yang ditemukan → tambahkan ke `CASES` di `tests/layertest.py` (sampel warna piksel tengah layar).
+- **Lite3D — karakter menembus benda**: sisi benda yang menembus papan karakter (karakter di kursi/meja/kotak) dipotong
+  oleh bidang papan (`splitPoly`): bagian belakang digambar sebelum karakter, bagian depan sesudahnya.
+- **Lite3D — sisi besar**: sisi isi (bukan cangkang/decal/bertekstur) yang lebih besar dari `MAX_FACE` (0.5 m) dipecah
+  menjadi grid agar urutan painter presisi; outline hanya digambar di tepi asli.
+- **Batas yang diketahui (Lite3D)**: dua benda PADAT yang saling menembus tidak dijamin benar (keterbatasan painter's
+  algorithm tanpa z-buffer). Three.js benar. Hindari di adegan; uji acak mencatatnya di `known_limit_fails`.
+- **Decal melengkung**: `W.sprite({mode:'fixed', bend:{radius, axis}})` melengkungkan bidang mengikuti silinder agar benda
+  tempel (jendela, retakan) tidak melayang di permukaan bulat.
+- **Uji**: `sa.py layertest` (8 kasus tetap) + `sa.py layerfuzz` (adegan ACAK: lantai/dinding/sekat/kotak/silinder/bola/
+  karakter + penghalang di jalur pandang, kamera tinggi/rendah/samping; kebenaran dihitung dengan raycast analitik).
+  Keduanya dijalankan oleh `selftest`. Bug layer baru → tambahkan kasus tetap di `tests/layertest.py`, atau perluas
+  generator di `tests/layerfuzz.py`. Ulangi kasus gagal dengan `--seed` yang sama.
 
 ## Format data
 - `words.json`: `[{i, text, start, end, estimated?}]` (detik, global).

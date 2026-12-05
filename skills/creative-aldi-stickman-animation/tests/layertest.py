@@ -10,6 +10,7 @@ dengan warna yang SEHARUSNYA terlihat. Kasus yang diuji:
   occluder_front     kotak padat di depan kaki karakter → kotak yang terlihat
   char_behind_wall   karakter di balik dinding → dinding yang terlihat (karakter tidak "menembus" dinding)
   char_over_decal    karakter di depan dinding ber-decal (poster) → karakter yang terlihat
+  decal_bend_cylinder decal `bend` menempel di silinder (bidang datar akan melayang & menutupi badan silinder)
   char_far_on_floor  karakter jauh dari pusat lantai (pusat lantai lebih dekat ke kamera) → baju tetap terlihat
 
   python tests/layertest.py            uji semua backend yang tersedia
@@ -82,6 +83,13 @@ CASES = {
   W.character({ pos: [0, 0, -3], yaw: 0, style: RED });
   cam.shot(0, { target: [0, 0.8, -3], yaw: 0, pitch: 40, dist: 4 });
   cam.shot(S.duration + 1, { target: [0, 0.8, -3], yaw: 0, pitch: 40, dist: 4 });""", "red", 0.22),
+    "decal_bend_cylinder": ("""
+  const { W, cam } = S;
+  W.cylinder({ r: 0.6, h: 3, anchor: 'center', rot: [0, 0, 90], pos: [0, 1.2, 0], color: '#ffffff', emissive: true, sides: 48 });
+  W.sprite({ mode: 'fixed', pos: [0, 1.2, 0.606], size: [1.0, 0.9], anchor: 'center', bend: { radius: 0.606, axis: 'x' },
+    draw: (ctx) => { ctx.fillStyle = '#ff0000'; ctx.fillRect(-0.5, -0.9, 1.0, 0.9); } });
+  cam.at(0, { pos: [0, 0.66, 3.228], target: [0, 1.651, 0.396], fov: 40 });
+  cam.at(S.duration + 1, { pos: [0, 0.66, 3.228], target: [0, 1.651, 0.396], fov: 40 });""", "white", 0),
 }
 
 RULES = {

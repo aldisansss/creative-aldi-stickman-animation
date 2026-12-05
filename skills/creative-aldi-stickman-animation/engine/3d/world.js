@@ -178,8 +178,18 @@ export function createWorld(opts = {}) {
   W.sprite = (p = {}) => {
     if (p.mode === 'fixed') {
       const [w, h] = p.size || [1, 1];
-      const m = planeMesh(w, h, p.seg || 4);
+      const m = planeMesh(w, h, p.seg || (p.bend ? 16 : 4));
       m.verts = m.verts.map(([x, , z]) => [x, -z + (p.anchor === 'center' ? 0 : h / 2), 0]);
+      // bend: tempelkan bidang ke permukaan SILINDER (badan pesawat, tiang, tong) agar tidak melayang.
+      // bend = { radius, axis:'x'|'y' } — axis = sumbu lokal yang SEJAJAR sumbu silinder. Bidang menyentuh
+      // permukaan di titik tengahnya (pos) dan melengkung ke belakang (−Z lokal) mengikuti jari-jari.
+      if (p.bend) {
+        const R = p.bend.radius ?? p.bend, ax = p.bend.axis || 'x', yc = p.anchor === 'center' ? 0 : h / 2;
+        m.verts = m.verts.map(([x, y]) => {
+          if (ax === 'x') { const th = (y - yc) / R; return [x, yc + R * Math.sin(th), R * (Math.cos(th) - 1)]; }
+          const th = x / R; return [R * Math.sin(th), y, R * (Math.cos(th) - 1)];
+        });
+      }
       m.faces.forEach((f) => f.idx.reverse());
       const drawFn = p.draw;
       return meshObj('spriteFixed', m, {
