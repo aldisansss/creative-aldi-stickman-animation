@@ -97,6 +97,7 @@ async function buildScene(sc, cfg) {
       world.update(t);
       if (hooks.update) hooks.update(t);
       let pose = cam.sample(t);
+      if (world.resolveAttachments) world.resolveAttachments(pose, backend.kind, t); // benda yang dipegang ikut tangan
       if (window.__overview) pose = { pos: window.__overview.pos || [0, 14, 13], target: window.__overview.target || [0, 0, -1], fov: 55, roll: 0 }; // debug: lihat tata letak dari atas
       backend.render(world, pose, t);
       if (hooks.overlay) hooks.overlay(canvas.getContext('2d'), t, W, H);

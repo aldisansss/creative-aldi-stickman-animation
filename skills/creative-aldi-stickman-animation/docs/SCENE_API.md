@@ -84,7 +84,16 @@ hero.turn([{ t:1.6, v:-30 }]);                 // arah hadap (derajat). 0 = meng
 hero.face([{ t:1.5, eyes:'wide', mouth:'o', brows:'raised', look:[1,0] }]);
 hero.talk([[2.0, 3.4]]);                        // mulut bergerak otomatis (pakai S.span('frasa dialog'))
 hero.show([{ t:0, v:false }, { t:2, v:true }]); hero.scaleKeys([{t:0,v:1},{t:1,v:1.2}]);
-hero.hold = { hand:'R', draw:(ctx)=>{ /* benda di tangan, satuan tinggi karakter=1 */ } };
+// BENDA YANG DIPEGANG — wajib lewat salah satu cara ini (jangan menaruh benda di koordinat tetap "dekat tangan"):
+// (a) benda kecil 2D digambar DI tangan (satuan: tinggi karakter = 1, titik (0,0) = telapak tangan):
+hero.hold = [
+  { hand:'R', draw:(ctx)=>{ /* pensil, cangkir, tiket */ } },
+  { hand:'both', from: 2.0, to: 4.5, draw:(ctx)=>{ /* bungkus dipegang dua tangan, hanya detik 2–4.5 */ } },
+];
+// (b) benda 3D yang menempel ke tangan — posisinya dihitung ulang tiap frame dari pose & kamera:
+const box = W.box({ size:[0.35,0.25,0.25], anchor:'center', color:'#c8a060' });   // TANPA parent
+W.attach(box, hero, { hand:'both', from: 1.0, to: 3.0, offset:[0,0,0] });           // 'R' | 'L' | 'both'
+// Pakai pose yang tangannya memang memegang: carry/holdUp/push (dua tangan), point/reach/holdUp (satu tangan).
 hero.extra = (ctx, joints, t, sizePx) => { /* gambar tambahan (keringat, tanda tanya) */ };
 ```
 Karakter digambar sebagai billboard 2D yang otomatis menghadap kiri/kanan/depan/belakang relatif kamera (gaya "2D di ruang 3D").
