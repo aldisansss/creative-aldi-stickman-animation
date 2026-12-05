@@ -27,9 +27,19 @@ from common import SKILL_ROOT, find_three, save_json  # noqa: E402
 
 
 def default_backend() -> str:
-    """Claude.ai chat → lite. Lainnya → three bila three.js terpasang, selain itu lite (AI wajib mencoba instal dulu, lihat SKILL.md)."""
+    """Claude.ai chat → lite. Lainnya → blender bila `check --test` membuktikan Blender Eevee mumpuni di komputer ini,
+    lalu three bila three.js terpasang, selain itu lite (AI wajib mencoba instal dulu, lihat SKILL.md)."""
     if Path("/mnt/user-data").exists() or Path("/mnt/skills").exists():
         return "lite"
+    probe = SKILL_ROOT / ".blender_probe.json"
+    try:
+        import json
+        if probe.exists() and json.loads(probe.read_text(encoding="utf-8")).get("verified"):
+            import blender_bridge
+            if blender_bridge.find_blender():
+                return "blender"
+    except Exception:
+        pass
     return "three" if find_three() else "lite"
 
 
@@ -43,7 +53,7 @@ def main():
     ap.add_argument("--res", default="1080p", choices=["720p", "1080p"])
     ap.add_argument("--fps", type=int, default=30)
     ap.add_argument("--root", default="stickman_projects")
-    ap.add_argument("--backend", choices=["three", "lite"], default=None, help="override pilihan engine 3D")
+    ap.add_argument("--backend", choices=["blender", "three", "lite"], default=None, help="override pilihan engine 3D")
     a = ap.parse_args()
     proj = Path(a.root).resolve() / a.name
     for d in ("audio", "references", "scenes", "render", "exports"):

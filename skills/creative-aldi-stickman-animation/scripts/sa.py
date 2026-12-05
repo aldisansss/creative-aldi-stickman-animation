@@ -2,6 +2,7 @@
 """Creative Aldi Stickman Animation — satu pintu untuk semua perintah.
 
   python sa.py check [--test]                     cek lingkungan (+ uji render nyata)
+  python sa.py blender [--test]                   deteksi Blender + uji render Eevee (kelayakan mode semi-realistis)
   python sa.py selftest [--three]                 uji fondasi teknis lengkap (termasuk uji layer)
   python sa.py layertest [--three] [--keep DIR]    uji akurasi layer/occlusion (lantai, dinding, karakter, silinder)
   python sa.py layercompare [--n 40 --seed 5] [--keep DIR]  uji layer SELURUH layar Lite3D vs Three.js
@@ -51,7 +52,7 @@ def main():
     table = {
         "check": ["check_env.py"], "new": ["new_project.py"], "words": ["timeline.py", "words"],
         "captions": ["timeline.py", "captions"], "show": ["timeline.py", "show"], "build": ["timeline.py", "build"],
-        "align": ["audio_align.py"], "render": ["render.py"], "encode": ["encode.py"], "qc": ["qc.py"], "make": ["make_video.py"],
+        "align": ["audio_align.py"], "blender": ["blender_bridge.py"], "render": ["render.py"], "encode": ["encode.py"], "qc": ["qc.py"], "make": ["make_video.py"],
     }
     if cmd == "selftest":
         sys.exit(subprocess.call([py, str(SKILL / "tests" / "selftest.py"), *rest]))

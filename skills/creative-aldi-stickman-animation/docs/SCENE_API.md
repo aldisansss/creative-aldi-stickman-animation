@@ -158,4 +158,37 @@ Prefab 2D (`S.props2d`): `roomBackdrop, window2d, door2d, couch2d, table2d, tree
   ] }
 ```
 Transisi: `cut, crossfade, whip (dir: left|right|up|down), zoom, slide, flash, iris, dip`. `lead` (default 0.12 dtk) memajukan potongan sedikit sebelum kata diucapkan.
-`backend3d`: `three` (default Claude Code; gagal bila three.js tidak ada) · `lite` (rekomendasi Claude.ai chat / bila three.js tidak bisa diinstal) · `auto` (Three.js bila ada, jika tidak Lite3D). Urutan pemilihan: SKILL.md bagian 2.
+`backend3d`: `blender` (Blender Eevee semi-realistis; Claude Code + komputer mumpuni, lihat bagian *Blender*) · `three` (gagal bila three.js tidak ada) · `lite` (rekomendasi Claude.ai chat / bila three.js tidak bisa diinstal) · `auto` (Three.js bila ada, jika tidak Lite3D). Urutan pemilihan: SKILL.md bagian 2.
+
+---
+
+## Blender (backend3d `"blender"`) — semi-realistis
+
+Adegan TIDAK perlu ditulis ulang: semua API di atas berlaku. Engine mengekspor dunia adegan ke Blender (Python bpy) lalu
+merender lapisan 3D dengan **Eevee**; caption, overlay, transisi & grading tetap dari runtime.
+Otomatis: tepi benda dibulatkan (bevel), ambient occlusion, bayangan lembut matahari, GI cepat, bloom, depth of field
+(fokus ke `target` kamera), kabut (`world.fog` → mist), relief dari tekstur kanvas (serat kayu, nat ubin tampil timbul),
+lantai hijau datar (`layer:0`) → **rumput 3D**, bola hijau → dedaunan, warna cokelat → kayu.
+
+Hint per objek (diabaikan Three.js/Lite3D, aman dipakai di semua backend):
+```js
+W.box({ size:[2,0.1,1], color:'#8a5a2b', mat:'wood' });        // wood metal glass water grass stone brick dirt fabric plastic rubber paint foliage emissive
+W.sphere({ r:0.05, color:'#ffd27a', glow: 4 });                 // memancarkan cahaya (bola lampu, lampu hias) → bloom
+W.box({ ..., roughness: 0.2, metalness: 0.8 });                 // override PBR
+```
+Opsi adegan (`meta.blender`) atau seluruh video (`storyboard.json` → `"blender": {...}`); adegan menimpa storyboard:
+| Opsi | Default | Arti |
+|---|---|---|
+| `quality` (storyboard saja) | `normal` | `draft` (12 sampel, tanpa raytracing) · `normal` (32) · `high` (64) |
+| `dof` | `{fstop:4}` | `false` mematikan; fstop kecil = latar lebih blur |
+| `bloom` | `{strength:0.35, threshold:0.85}` | `false` mematikan |
+| `grass` | `{radius:12, density:260, height:0.22}` | `false` mematikan rumput 3D |
+| `sun`, `sunSoft`, `ambient`, `lights` | `4.0`, `2.5`°, `1.1`, `1.0` | kekuatan matahari, kelembutan bayangan, pengali ambient & `W.light` |
+| `charEmission` | `0.75` | seberapa "menyala" karakter/sprite (tetap terbaca di adegan gelap) |
+| `ao`, `aoDistance`, `detail`, `bevel` | `0.75`, `0.5`, `1.0`, `true` | kekuatan AO, jarak AO, kekuatan relief prosedural, bevel (angka = pengali lebar) |
+| `autoMaterial` | `true` | tebak material dari warna/bentuk |
+| `view`, `look`, `exposure` | `Khronos PBR Neutral`, –, `0` | color management Blender |
+
+Tips gaya referensi (semi-realistis): pakai tekstur kanvas untuk lantai/dinding (papan kayu, ubin, bata) — Blender
+menambahkan relief otomatis; malam = `sky` gelap + `W.light` hangat + `glow` pada bohlam; tambahkan `fog` tipis untuk
+kedalaman lanskap; biarkan `dof` aktif untuk close-up.
