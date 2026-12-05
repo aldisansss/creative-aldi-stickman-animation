@@ -138,6 +138,11 @@ def run_selftest(work: Path, quick: bool = False, require_three: bool = False) -
             res["sharp_cases"] = {be: {k: v["edge_px"] for k, v in o.items()} for be, o in sh["backends"].items()}
             if not sh["ok"]:
                 res["errors"].append(f"sharptest (buram) gagal: {res['sharp_cases']}")
+            from gaittest import run_gait
+            gt = run_gait()
+            res["gait"] = gt["ok"]
+            if not gt["ok"]:
+                res["errors"].append(f"gaittest (jalan melayang/meluncur) gagal: {gt}")
             from perftest import run_perf
             pf = run_perf(work / "perf", require_three=require_three)
             res["perf"] = pf["ok"]
@@ -174,7 +179,7 @@ def main():
         with tempfile.TemporaryDirectory() as td:
             res = run_selftest(Path(td), require_three=a.three)
     print(json.dumps(res, indent=2))
-    ok = res["2d"] and res["lite3d"] and res["export_mp4"] and res["audio_sync"] and res.get("layers", True) and res.get("sharp", True) and res.get("perf", True) and (res["three"] or not a.three)
+    ok = res["2d"] and res["lite3d"] and res["export_mp4"] and res["audio_sync"] and res.get("layers", True) and res.get("sharp", True) and res.get("perf", True) and res.get("gait", True) and (res["three"] or not a.three)
     sys.exit(0 if ok else 1)
 
 

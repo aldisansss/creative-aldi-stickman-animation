@@ -205,3 +205,72 @@ export function sign(W, p = {}) {
     ctx.fillText(p.text || 'SALE', 0, -h / 2);
   } });
 }
+
+// ---------------------------------------------------------------- kendaraan & lampu
+// Hint `mat` (cat mobil, krom, kaca, karet, logam) dipakai backend Blender untuk material PBR semi-realistis;
+// Three.js & Lite3D mengabaikannya (tetap memakai warna), jadi prefab ini aman di semua backend.
+
+/** Prisma dari profil samping [[x,y],...] (berlawanan jarum jam dilihat dari +Z) setebal w di sumbu Z. */
+function profilePrism(points, w) {
+  const n = points.length, verts = [], faces = [];
+  for (const [x, y] of points) verts.push([x, y, w / 2], [x, y, -w / 2]);
+  for (let i = 0; i < n; i++) { const a = i * 2, b = ((i + 1) % n) * 2; faces.push({ idx: [a, a + 1, b + 1, b] }); }
+  faces.push({ idx: points.map((_, i) => i * 2) });
+  faces.push({ idx: points.map((_, i) => i * 2 + 1).reverse() });
+  return { verts, faces };
+}
+
+/** Silinder dari titik a ke b (kabel, pipa, rel, tiang miring). */
+export function tube(W, a, b, p = {}) {
+  const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = Math.hypot(...d) || 1e-6;
+  const pitch = (Math.acos(Math.max(-1, Math.min(1, d[1] / L))) * 180) / Math.PI, yaw = (Math.atan2(d[0], d[2]) * 180) / Math.PI;
+  return W.cylinder({ pos: a, rot: [pitch, yaw, 0], r: p.r ?? 0.02, h: L, sides: p.sides || 8, color: p.color || '#2a2a2a', mat: p.mat, parent: p.parent, castShadow: p.castShadow ?? true, glow: p.glow, emissive: p.emissive });
+}
+
+/** Mobil sedan (panjang di sumbu X, depan = +X). Opsi: color, rotY, scale. Return {group, body}. */
+export function car(W, p = {}) {
+  const g = G(W, p), col = p.color || '#c0272d';
+  const body = W.mesh({ parent: g, mesh: profilePrism([[-2.1, 0.3], [2.1, 0.3], [2.18, 0.56], [2.06, 0.8], [0.95, 0.9], [-1.6, 0.92], [-2.12, 0.84], [-2.18, 0.56]], 1.78), color: col, mat: 'carpaint' });
+  W.mesh({ parent: g, mesh: profilePrism([[-1.5, 0.9], [0.9, 0.9], [0.22, 1.38], [-1.08, 1.4]], 1.56), color: '#1b2229', mat: 'tinted' });
+  W.box({ parent: g, pos: [-0.43, 1.385, 0], size: [1.32, 0.04, 1.5], color: col, mat: 'carpaint' });           // atap
+  for (const z of [-0.79, 0.79]) W.box({ parent: g, pos: [-0.3, 0.88, z], size: [2.3, 0.05, 0.04], color: '#c9ced6', mat: 'chrome' }); // list jendela
+  W.box({ parent: g, pos: [2.2, 0.3, 0], size: [0.1, 0.16, 1.7], color: '#c9ced6', mat: 'chrome' });             // bumper
+  W.box({ parent: g, pos: [-2.2, 0.3, 0], size: [0.1, 0.16, 1.7], color: '#c9ced6', mat: 'chrome' });
+  W.box({ parent: g, pos: [2.17, 0.5, 0], size: [0.04, 0.16, 0.7], color: '#15171a', mat: 'plastic' });         // gril
+  for (const z of [-0.62, 0.62]) {
+    W.box({ parent: g, pos: [2.15, 0.6, z], size: [0.06, 0.12, 0.3], color: '#fff6dc', emissive: true, glow: p.lights === false ? 1 : 6 }); // lampu depan
+    W.box({ parent: g, pos: [-2.16, 0.62, z], size: [0.05, 0.1, 0.3], color: '#d4141c', emissive: true, glow: 3 });                         // lampu belakang
+    W.box({ parent: g, pos: [0.75, 0.95, z * 1.5], size: [0.12, 0.09, 0.08], color: col, mat: 'carpaint' });                              // spion
+  }
+  for (const x of [-1.35, 1.35]) for (const z of [-0.8, 0.8]) {
+    W.cylinder({ parent: g, pos: [x, 0.34, z], rot: [90, 0, 0], anchor: 'center', r: 0.34, h: 0.24, sides: 24, color: '#18191b', mat: 'rubber' });
+    W.cylinder({ parent: g, pos: [x, 0.34, z * 1.02], rot: [90, 0, 0], anchor: 'center', r: 0.2, h: 0.24, sides: 20, color: '#cfd3da', mat: 'chrome' });
+  }
+  return { group: g, body };
+}
+
+/** Lampu hias bergantung (tali melengkung + bohlam berpendar). from/to = [x,y,z]. */
+export function stringLights(W, p = {}) {
+  const a = p.from || [-3, 3, 0], b = p.to || [3, 3, 0], n = p.n || 14, sag = p.sag ?? 0.35;
+  const colors = p.colors || ['#ffd66b', '#ff5d5d', '#6bd0ff', '#7dff8a', '#ffa64d'];
+  const pt = (u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u - sag * 4 * u * (1 - u), a[2] + (b[2] - a[2]) * u];
+  const seg = Math.max(8, n);
+  for (let i = 0; i < seg; i++) tube(W, pt(i / seg), pt((i + 1) / seg), { r: 0.008, color: '#1a1a1a', sides: 5, castShadow: false, parent: p.parent });
+  const bulbs = [];
+  for (let i = 1; i < n; i++) {
+    const q = pt(i / n), c = colors[i % colors.length];
+    bulbs.push(W.sphere({ pos: [q[0], q[1] - 0.05, q[2]], r: 0.045, wSeg: 10, hSeg: 7, color: c, emissive: true, glow: p.glow ?? 8, castShadow: false, parent: p.parent }));
+    if (p.lights !== false && i % (p.lightEvery || 4) === 0) W.light({ pos: [q[0], q[1] - 0.1, q[2]], color: c, radius: 1.2, intensity: 0.5, parent: p.parent });
+  }
+  return bulbs;
+}
+
+/** Tiang lampu jalan (logam) dengan lampu menyala opsional. */
+export function lampPost(W, p = {}) {
+  const g = G(W, p), h = p.h ?? 3.2;
+  W.cylinder({ parent: g, r: 0.07, rTop: 0.05, h, sides: 12, color: p.color || '#2b2f36', mat: 'steel' });
+  W.box({ parent: g, pos: [0.3, h, 0], size: [0.7, 0.06, 0.08], color: p.color || '#2b2f36', mat: 'steel' });
+  W.box({ parent: g, pos: [0.6, h - 0.12, 0], size: [0.3, 0.1, 0.22], color: '#fff4d6', emissive: p.on !== false, glow: p.on !== false ? 5 : 0 });
+  if (p.on !== false) W.light({ parent: g, pos: [0.6, h - 0.3, 0], color: p.lightColor || '#ffd79a', radius: 3, intensity: 0.9 });
+  return g;
+}

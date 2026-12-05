@@ -22,7 +22,8 @@ git clone https://github.com/<username>/creative-aldi-stickman-animation
 cd creative-aldi-stickman-animation
 python install.py            # Windows: py install.py
 ```
-Prasyarat: Python 3.9+, FFmpeg ([ffmpeg.org](https://ffmpeg.org/download.html)), Node.js opsional untuk Three.js ([nodejs.org](https://nodejs.org)).
+Prasyarat: Python 3.9+, FFmpeg ([ffmpeg.org](https://ffmpeg.org/download.html)), Node.js opsional untuk Three.js ([nodejs.org](https://nodejs.org)),
+Blender ≥ 4.2 opsional untuk mode semi-realistis ([blender.org](https://www.blender.org/download/)).
 Tambahkan `--system-deps` agar installer memasang FFmpeg/Node.js lewat winget / Homebrew / apt.
 
 ### Claude.ai (chat)
@@ -38,13 +39,16 @@ Ketik **Mulai**. Claude akan menanyakan apakah kamu sudah punya file suara naras
 membantu membuat naskah bila belum, lalu membuat video dan mengirim MP4-nya.
 
 ## Pemilihan engine
-1. **Claude Code / komputer → Three.js (default).** Bila belum terpasang, Claude meminta izin lalu menginstalnya dari npm resmi.
+0. **Claude Code / komputer mumpuni → Blender Eevee (semi-realistis).** `sa.py check --test` mendeteksi Blender ≥ 4.2 dan
+   menguji render Eevee nyata. Bila komputer mumpuni tetapi Blender belum ada, Claude menawarkan instal dari blender.org.
+1. **Claude Code / komputer kurang mumpuni → Three.js.** Bila belum terpasang, Claude meminta izin lalu menginstalnya dari npm resmi.
    Lite3D dipakai hanya bila three.js **tidak bisa diinstal** (tanpa Node.js/internet, ditolak, gagal) atau uji rendernya gagal.
 2. **Claude.ai chat → Lite3D (rekomendasi)** — tidak bisa instal software tambahan, Lite3D tidak butuh WebGL/npm.
 3. **2D** hanya bila kedua mode 3D tidak bisa dipakai.
 
 ## Fitur fondasi
-- **Engine 3D** dengan dua backend berbagi API yang sama: **Three.js** (WebGL) dan **Lite3D** (renderer 3D Canvas bawaan, tanpa dependensi).
+- **Engine 3D** dengan tiga backend berbagi API adegan yang sama: **Blender Eevee** (Blender Python, semi-realistis: PBR, bevel,
+  rumput 3D, AO, bloom, depth of field), **Three.js** (WebGL) dan **Lite3D** (renderer 3D Canvas bawaan, tanpa dependensi).
 - **Engine 2D** Canvas dengan layer parallax.
 - Karakter stickman ber-rig (pose, blending, ekspresi, bicara, atribut), prefab lingkungan & objek, partikel, cahaya, bayangan.
 - Kamera shot orbit (A → B → hold → zoom → C), handheld halus, shake; transisi whip / zoom / iris / dissolve / dll.
@@ -61,6 +65,8 @@ membantu membuat naskah bila belum, lalu membuat video dan mengirim MP4-nya.
 | Sinkron tanpa transkrip (analisis jeda audio) | ✅ diuji — perkiraan, median meleset ±0.25 dtk |
 | Rasio 9:16 / 16:9 / 1:1, 720p/1080p | ✅ diuji |
 | Cache, render ulang per adegan, resume | ✅ diuji |
+| Backend Blender Eevee | ✅ diuji (Blender 5.3, RTX 3060, Windows 11): demo 4 adegan + `templates/blender-demo` (mobil/logam, taman hiburan malam, dek kapal) 720p render penuh + transisi + caption + QC |
+| Gerak jalan/lari (fisika) | ✅ diuji: `sa.py gaittest` — telapak di tanah (error 0), slip telapak tumpu p90 < 0.001 × tinggi/frame |
 | Backend Three.js | ✅ diuji (three.js r170, Windows 11): `selftest --three` lulus + render nyata 1080p (video 58 dtk, 15 adegan) + QC |
 | Kecepatan render adegan berat | ✅ diuji: `sa.py perftest` (60 sprite dekat kamera + karakter close-up + tekstur beranimasi, 1080p) ≤ 2 dtk/frame |
 | Ketajaman (anti-buram) close-up | ✅ diuji: `sa.py sharptest` 6 kasus × 2 backend (karakter close-up & ekstrem, poster, sprite, dinding) — tepi ≤ 2.6 px @1080p |
@@ -74,8 +80,9 @@ INSTALL_FOR_AI.md          instruksi instalasi untuk AI
 .github/workflows/         CI: instal dependensi resmi, self-test (termasuk Three.js), build .skill + .zip, lampirkan ke Release
 skills/creative-aldi-stickman-animation/
   SKILL.md                 instruksi utama skill
-  engine/                  core, 2d, 3d (world, lite3d, three3d), character, camera, caption, objects, runtime, player.html
-  scripts/                 sa.py (pintu utama), check_env, timeline, audio_align, render, encode, qc, make_video, new_project
+  engine/                  core, 2d, 3d (world, lite3d, three3d, blender_export), character, camera, caption, objects, runtime, player.html
+  scripts/                 sa.py (pintu utama), check_env, timeline, audio_align, render, encode, qc, make_video, new_project,
+                           blender_bridge (deteksi + Chromium→Blender), blender_render (dijalankan di dalam Blender)
   docs/                    SCENE_API, TECHNICAL, WORKFLOW
   visual-rules/            aturan visual & naskah
   visual-references/       catatan analisis referensi
@@ -85,4 +92,4 @@ skills/creative-aldi-stickman-animation/
 ```
 
 ## Pihak ketiga
-three.js (MIT, diunduh dari npm saat instal) · Poppins (SIL Open Font License 1.1) · Playwright, Pillow, NumPy (PyPI) · FFmpeg.
+three.js (MIT, diunduh dari npm saat instal) · Blender (GPL, diinstal user dari blender.org — skill hanya memanggilnya) · Poppins (SIL Open Font License 1.1) · Playwright, Pillow, NumPy (PyPI) · FFmpeg.

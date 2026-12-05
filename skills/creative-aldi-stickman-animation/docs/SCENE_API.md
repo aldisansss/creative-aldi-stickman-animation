@@ -72,13 +72,18 @@ Adegan boleh `import` modul lokal project (mis. `import { livingRoom } from './l
 ### Prefab `S.props` (semua mengembalikan group; opsi umum `pos, rotY, scale, parent, id`)
 `room(W,{w,d,h,wall,floor,floorStyle:'wood',checker,rug,stripes,ceiling})` → `{group, floor, back, left, right}` ·
 `windowOn(W, wall, {x,y,size,sky,curtain,moon,scene})` · `doorOn(W, wall, {x,color})` · `frameOn(W, wall, {x,y,size,bg,accent,art})` · `wallDecal(W, wall, {x,y,size,draw})` ·
-`couch` · `table` · `chair` · `lamp({on})` · `fridge` · `bed` · `crate` · `tree` · `bush` · `house` → `{group, body, roof}` · `ground({color,hills})` · `cloud` · `sign({text})`.
+`couch` · `table` · `chair` · `lamp({on})` · `fridge` · `bed` · `crate` · `tree` · `bush` · `house` → `{group, body, roof}` · `ground({color,hills})` · `cloud` · `sign({text})` ·
+`car({color, lights})` → `{group, body}` (sedan, depan = +X; cat mobil, krom, kaca, karet) · `lampPost({h, on})` ·
+`stringLights({from, to, n, sag, colors})` (lampu hias tali) · `tube(W, a, b, {r, color, mat})` (pipa/rel/kabel dari titik a ke b).
 Ini titik awal — **buat objek baru sendiri** bila cerita butuh (kapal, benteng, gerobak, guci perunggu, dll.) dari primitif/extrude/mesh/sprite.
 
 ### Karakter
 ```js
 const hero = W.character({ id:'hero', pos:[0,0,0], yaw:0, height:1.7, style:{...}, expr:{eyes,mouth}, shadow:true });
-hero.act([{ t:0, pose:'walk', speed:1.6 }, { t:1.5, pose:'point', blend:0.25 }]);   // pose dengan blending
+hero.act([{ t:0, pose:'walk' }, { t:1.5, pose:'point', blend:0.25 }]);   // pose dengan blending
+// walk/run = gait FISIKA: telapak menapak & tidak meluncur, irama langkah dihitung OTOMATIS dari jarak tempuh move()
+// (speed diabaikan saat karakter berpindah; dipakai hanya untuk jalan di tempat). Jalan ≈ 0.6×tinggi per siklus,
+// lari ≈ 1.2×tinggi. Ganti pose (idle/point/…) saat karakter berhenti.
 hero.move([{ t:0, v:[-2,0,0] }, { t:1.5, v:[0,0,0], ease:'inOutSine' }]);           // posisi
 hero.turn([{ t:1.6, v:-30 }]);                 // arah hadap (derajat). 0 = menghadap +Z, 90 = ke +X
 hero.face([{ t:1.5, eyes:'wide', mouth:'o', brows:'raised', look:[1,0] }]);
@@ -158,4 +163,41 @@ Prefab 2D (`S.props2d`): `roomBackdrop, window2d, door2d, couch2d, table2d, tree
   ] }
 ```
 Transisi: `cut, crossfade, whip (dir: left|right|up|down), zoom, slide, flash, iris, dip`. `lead` (default 0.12 dtk) memajukan potongan sedikit sebelum kata diucapkan.
-`backend3d`: `three` (default Claude Code; gagal bila three.js tidak ada) · `lite` (rekomendasi Claude.ai chat / bila three.js tidak bisa diinstal) · `auto` (Three.js bila ada, jika tidak Lite3D). Urutan pemilihan: SKILL.md bagian 2.
+`backend3d`: `blender` (Blender Eevee semi-realistis; Claude Code + komputer mumpuni, lihat bagian *Blender*) · `three` (gagal bila three.js tidak ada) · `lite` (rekomendasi Claude.ai chat / bila three.js tidak bisa diinstal) · `auto` (Three.js bila ada, jika tidak Lite3D). Urutan pemilihan: SKILL.md bagian 2.
+
+---
+
+## Blender (backend3d `"blender"`) — semi-realistis
+
+Adegan TIDAK perlu ditulis ulang: semua API di atas berlaku. Engine mengekspor dunia adegan ke Blender (Python bpy) lalu
+merender lapisan 3D dengan **Eevee**; caption, overlay, transisi & grading tetap dari runtime.
+Otomatis: tepi benda dibulatkan (bevel), ambient occlusion, bayangan lembut matahari, GI cepat, bloom, depth of field
+(fokus ke `target` kamera), kabut (`world.fog` → mist), relief dari tekstur kanvas (serat kayu, nat ubin tampil timbul),
+lantai hijau datar (`layer:0`) → **rumput 3D** (otomatis tidak tumbuh di bawah jalan/dek/rumah/benda yang menapak tanah),
+bola hijau → dedaunan, lantai cokelat → papan kayu bernat, benda cokelat → kayu, lantai abu gelap → aspal, abu terang → beton.
+Logam, cat mobil, kaca & air memantulkan lingkungan (langit–horizon–tanah + arah matahari) dengan raytracing Eevee.
+
+Hint per objek (diabaikan Three.js/Lite3D, aman dipakai di semua backend):
+```js
+W.box({ size:[2,0.1,1], color:'#8a5a2b', mat:'wood' });
+// mat: carpaint chrome metal(brushed) steel rust glass tinted water rubber plastic paint wood planks asphalt concrete
+//      stone brick dirt grass foliage fabric emissive
+W.sphere({ r:0.05, color:'#ffd27a', glow: 4 });                 // memancarkan cahaya (bola lampu, lampu hias) → bloom
+W.box({ ..., roughness: 0.2, metalness: 0.8 });                 // override PBR
+```
+Opsi adegan (`meta.blender`) atau seluruh video (`storyboard.json` → `"blender": {...}`); adegan menimpa storyboard:
+| Opsi | Default | Arti |
+|---|---|---|
+| `quality` (storyboard saja) | `normal` | `draft` (12 sampel, tanpa raytracing) · `normal` (32) · `high` (64) |
+| `dof` | `{fstop:4}` | `false` mematikan; fstop kecil = latar lebih blur |
+| `bloom` | `{strength:0.35, threshold:0.85}` | `false` mematikan |
+| `grass` | `{radius:12, density:260, height:0.22}` | `false` mematikan rumput 3D |
+| `sun`, `sunSoft`, `ambient`, `lights` | `4.0`, `2.5`°, `1.1`, `1.0` | kekuatan matahari, kelembutan bayangan, pengali ambient & `W.light` |
+| `charEmission` | `0.75` | seberapa "menyala" karakter/sprite (tetap terbaca di adegan gelap) |
+| `ao`, `aoDistance`, `detail`, `bevel` | `0.75`, `0.5`, `1.0`, `true` | kekuatan AO, jarak AO, kekuatan relief prosedural, bevel (angka = pengali lebar) |
+| `autoMaterial` | `true` | tebak material dari warna/bentuk |
+| `view`, `look`, `exposure` | `Khronos PBR Neutral`, –, `0` | color management Blender |
+
+Tips gaya referensi (semi-realistis): pakai tekstur kanvas untuk lantai/dinding (papan kayu, ubin, bata) — Blender
+menambahkan relief otomatis; malam = `sky` gelap + `W.light` hangat + `glow` pada bohlam; tambahkan `fog` tipis untuk
+kedalaman lanskap; biarkan `dof` aktif untuk close-up.

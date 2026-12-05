@@ -2,7 +2,10 @@
 """Cek kemampuan lingkungan secara otomatis (tidak menginstal apa pun).
 
   python check_env.py            ringkasan cepat
-  python check_env.py --test     + uji render nyata: engine 2D, 3D Lite, 3D Three.js (bila ada), audio mux
+  python check_env.py --test     + uji render nyata: engine 2D, 3D Lite, 3D Three.js (bila ada), Blender Eevee (bila ada), audio mux
+
+Urutan engine 3D: Claude Code/komputer user → Blender Eevee (bila terpasang & komputer mumpuni) → Three.js → Lite3D.
+Claude.ai chat (sandbox cloud) → Lite3D.
 
 Output JSON: tools yang ada, mode yang TERBUKTI berjalan, dan rekomendasi.
 Prinsip: sebuah mode hanya dinyatakan "didukung" jika uji rendernya berhasil di mesin ini.
@@ -21,7 +24,8 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import SKILL_ROOT, find_three  # noqa: E402
+from common import SKILL_ROOT, find_three, save_json  # noqa: E402
+import blender_bridge  # noqa: E402
 
 
 def ver(cmd):
@@ -68,8 +72,28 @@ def main():
             rep["verified"] = run_selftest(Path(td), quick=True)
     v = rep["verified"]
     chat = rep["surface"] == "claude-ai-sandbox"
+    # ---- Blender (hanya Claude Code / komputer user) ----
+    bl = None
+    if not chat:
+        bl = blender_bridge.probe_blender(test=a.test and not missing)
+        rep["blender"] = bl
+        rep["hardware"] = blender_bridge.hardware_info()
+        if bl.get("tested"):
+            save_json(SKILL_ROOT / ".blender_probe.json", {**bl, "verified": bool(bl.get("ok"))})
     three_present = bool(rep["three_js"])
     can_npm = bool(rep["tools"]["npm"])
+    blender_note = None
+    if bl and bl.get("ok"):
+        pass
+    elif bl and bl.get("path"):
+        blender_note = f"Blender ada tetapi tidak dipakai: {bl.get('reason')}"
+    elif bl and rep["hardware"].get("hardware_ok"):
+        blender_note = ("Komputer tampak mumpuni untuk Blender (GPU: " + ", ".join(g["name"] for g in rep["hardware"]["gpus"]) +
+                        ") tetapi Blender belum terpasang → TAWARKAN ke user (minta izin) instal dari sumber resmi: "
+                        "https://www.blender.org/download/ (Windows: winget install --id BlenderFoundation.Blender -e; "
+                        "macOS: brew install --cask blender; Linux: snap install blender --classic), lalu check --test lagi. "
+                        "Bila user menolak → lanjut Three.js.")
+        rep["blender_install"] = True
     if chat:
         rep["backend3d"] = "lite" if (not v or v.get("lite3d")) else None
         rep["recommended"] = "3D Lite3D (rekomendasi untuk Claude.ai chat — tidak bisa instal software tambahan)"
@@ -84,7 +108,12 @@ def main():
     else:
         rep["backend3d"] = "lite" if (not v or v.get("lite3d")) else None
         rep["recommended"] = "Three.js terpasang tetapi uji render gagal → pakai Lite3D (lihat errors)"
-    if v and not v.get("lite3d") and not v.get("three"):
+    if not chat and bl and bl.get("ok"):
+        rep["backend3d"] = "blender"
+        rep["recommended"] = f"3D Blender Eevee semi-realistis (default komputer mumpuni) — {bl.get('reason')}"
+    elif blender_note:
+        rep["note_blender"] = blender_note
+    if v and not v.get("lite3d") and not v.get("three") and rep.get("backend3d") != "blender":
         rep["backend3d"] = None
         rep["recommended"] = ("2D (kedua mode 3D tidak bisa dipakai)" if v.get("2d") else "tidak ada mode yang lolos uji — perbaiki Chromium/Playwright dulu")
         rep["mode"] = "2d" if v.get("2d") else None
