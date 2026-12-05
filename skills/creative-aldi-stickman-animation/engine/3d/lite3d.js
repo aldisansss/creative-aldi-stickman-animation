@@ -2,7 +2,7 @@
 // Tampilan: flat/toon-shaded + outline kartun → "terlihat 2D, tetapi ruang & kamera 3D".
 // Painter's algorithm per-layer: layer 0 (lantai/dinding/langit-langit) → bayangan → layer 1 (isi) → layer 2 (glow/partikel).
 import { v3, clamp, hexToRgb, rgbStr, smoothstep, deg } from '../core/math.js';
-import { drawStickman } from '../character/stickman.js';
+import { drawStickman, charView } from '../character/stickman.js';
 import { toWorld, rotOnly } from './world.js';
 import { cameraBasis } from '../camera/camera3d.js';
 
@@ -456,15 +456,12 @@ export function createLite3D(canvas) {
       // arah hadap relatif kamera
       const yaw = deg(s.yaw || 0);
       const fw = [Math.sin(yaw), 0, Math.cos(yaw)];
-      const front = -v3.dot(fw, f), side = v3.dot(fw, r);
-      const view = front < -0.3 ? 'back' : 'front';
-      const flip = side < 0;
-      const turn = clamp(Math.abs(side) * 1.1, 0, 1);
+      const V = charView(-v3.dot(fw, f), v3.dot(fw, r));
       ctx.save();
       ctx.translate(su.foot[0], su.foot[1]);
       ctx.rotate(su.ang);
       if (fog) ctx.globalAlpha = 1;
-      const joints = drawStickman(ctx, 0, 0, sizePx, { ...s, turn: view === 'back' ? turn * 0.5 : turn, flip, view });
+      const joints = drawStickman(ctx, 0, 0, sizePx, { ...s, ...V });
       if (o.ch.extra) o.ch.extra(ctx, joints, s.t, sizePx);
       ctx.restore();
       o._screen = { foot: su.foot, size: sizePx, joints };

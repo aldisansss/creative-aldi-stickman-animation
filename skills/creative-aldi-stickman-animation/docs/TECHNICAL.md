@@ -161,3 +161,25 @@ dikoreksi `groundPose()` agar telapak terendah tetap di tanah. Uji: `sa.py gaitt
   punya lapisan belakang (`drawHairBack`). Uji: `sa.py holdtest`.
 - **Blender**: awan `props.cloud` (sprite `kind:'cloud'`) → mesh kumulus 3D; grading compositor saturasi/kontras;
   path Windows > 260 karakter → kerja Blender di folder temp pendek lalu JPG dipindah ke project.
+
+## Revisi Des 2026 (2): arah hadap kontinu, lengan atas, batas tarikan papan, kedip Blender
+
+- **`charView(front, side)` (stickman.js)** = satu sumber arah hadap untuk 2D, Lite3D, Three.js, Blender & `resolveAttachments`.
+  Dulu: `view = front < -0.3 ? 'back' : 'front'` dan `flip = side < 0` → saat kamera melintas di depan karakter, gambar
+  CERMIN mendadak (belahan rambut `side`, bayangan rambut/kepala/baju, lencana) dan saat sedikit membelakangi, gambar
+  langsung berganti ke tampak belakang (rambut "menutupi muka"). Sekarang:
+  `backK` 0..1 (profil → belakang) menggeser wajah keluar tepi kepala (dipotong kontur kepala), memudarkannya di
+  akhir, dan menurunkan garis rambut bertahap ke `BACK_HAIR_Y`; tampak belakang dipakai hanya bila `backK ≥ 0.97`
+  (gambar sudah nyaris identik). Detail asimetris digambar di bingkai LAYAR (`fl` kompensasi flip). Dua mata → satu
+  mata bertahap (`k1`). Uji: `holdtest` → `view_smooth` (kamera mengitari karakter tiap 3°, tidak boleh ada lonjakan
+  piksel > 2× tetangganya; logika lama menghasilkan lonjakan 51%).
+- **Lengan dipisah per ruas** (`limbSplit`): saat karakter digambar di dua papan (`part:'body'|'arms'`), lengan ATAS ikut
+  papan badan (di belakang benda yang dipegang/disentuh), lengan BAWAH + tangan di papan lengan. Dulu seluruh lengan di
+  papan depan → lengan atas tampak menembus bungkus/kotak.
+- **Batas `boardPull`** (`W.obstacleDist`, world.js): AABB dunia setiap mesh padat (bukan layer 0/decal/plane/wall/
+  sprite tetap, bukan benda yang sedang dipegang) yang setinggi badan dan memotong sinar horizontal kaki→kamera; papan
+  berhenti 4 cm sebelum benda. Kaki di dalam jejak benda (duduk) diabaikan. Uji: `holdtest` → `board_block`.
+- **Blender kedip**: material tembus pandang (`glass/water/tinted`, `opacity<1`) dulu otomatis dua sisi → sisi belakang
+  kotak kaca yang berimpit dengan dinding saling berebut kedalaman (z-fighting) dan berkedip antar frame. Sekarang dua
+  sisi hanya bila `doubleSided`. `blender_bridge` juga menyalin `blender_render.py` ke folder kerja pendek bila path skill
+  > 200 karakter (Windows).
