@@ -13,6 +13,16 @@ import sys
 import threading
 from pathlib import Path
 
+# Windows: stdout yang di-pipe memakai cp1252 sehingga karakter seperti "→" membuat print() crash.
+# Paksa UTF-8 untuk proses ini dan turunkan ke semua proses anak (subprocess mewarisi os.environ).
+os.environ.setdefault("PYTHONUTF8", "1")
+os.environ.setdefault("PYTHONIOENCODING", "utf-8")
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass
+
 SKILL_ROOT = Path(__file__).resolve().parent.parent
 ENGINE = SKILL_ROOT / "engine"
 
