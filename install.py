@@ -33,6 +33,16 @@ import time
 import zipfile
 from pathlib import Path
 
+# Windows: stdout yang di-pipe memakai cp1252 sehingga karakter seperti "→"/"←" membuat print() crash.
+# Paksa UTF-8 untuk proses ini dan turunkan ke proses anak (sama dengan scripts/common.py).
+os.environ.setdefault("PYTHONUTF8", "1")
+os.environ.setdefault("PYTHONIOENCODING", "utf-8")
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass
+
 NAME = "creative-aldi-stickman-animation"
 REPO = Path(__file__).resolve().parent
 SRC = REPO / "skills" / NAME
@@ -146,7 +156,11 @@ def main():
     say("  5. self-test render (2D, 3D Lite, 3D Three.js, audio, ekspor MP4)")
     say("  6. buat dist/creative-aldi-stickman-animation.skill (+ .zip cadangan) untuk Claude.ai")
     if not a.yes:
-        if input("\nLanjutkan? [y/N] ").strip().lower() not in ("y", "ya", "yes"):
+        try:
+            ans = input("\nLanjutkan? [y/N] ")
+        except EOFError:  # tidak ada terminal interaktif (mis. dijalankan AI) → batal dengan rapi
+            sys.exit("\nDibatalkan: tidak ada input. Setelah user setuju, jalankan dengan --yes.")
+        if ans.strip().lower() not in ("y", "ya", "yes"):
             sys.exit("Dibatalkan.")
 
     if not (have["ffmpeg"] and have["ffprobe"]):
