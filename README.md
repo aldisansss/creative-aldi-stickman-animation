@@ -57,7 +57,8 @@ membantu membuat naskah bila belum, lalu membuat video dan mengirim MP4-nya.
 | Sinkron tanpa transkrip (analisis jeda audio) | ✅ diuji — perkiraan, median meleset ±0.25 dtk |
 | Rasio 9:16 / 16:9 / 1:1, 720p/1080p | ✅ diuji |
 | Cache, render ulang per adegan, resume | ✅ diuji |
-| Backend Three.js | ⏳ ditulis lengkap; diverifikasi otomatis oleh `selftest --three` di installer & GitHub Actions |
+| Backend Three.js | ✅ diuji (three.js r170, Windows 11): `selftest --three` lulus + render nyata 1080p (video 58 dtk, 15 adegan) + QC |
+| Akurasi layer/occlusion (Three.js & Lite3D) | ✅ diuji: `sa.py layertest` 7 kasus × 2 backend lulus (lantai, dinding, decal, silinder/bola padat) |
 
 ## Struktur repo
 ```

@@ -21,7 +21,7 @@ naskah + audio ─(audio_align.py)──────► words.json              
 | `character/controller.js` | jadwal pose/ekspresi/bicara/posisi/arah hadap berbasis waktu |
 | `3d/world.js` | scene graph netral-backend + generator mesh |
 | `3d/lite3d.js` | renderer 3D software (Canvas 2D): proyeksi perspektif, near-clip, painter's sort berlapis, toon shading 3 pita, outline, bayangan proyeksi (convex hull), tekstur affine, billboard karakter, glow, partikel |
-| `3d/three3d.js` | backend Three.js (WebGL): MeshToonMaterial + gradient map, EdgesGeometry outline, shadow map, sprite CanvasTexture untuk karakter |
+| `3d/three3d.js` | backend Three.js (WebGL): MeshToonMaterial + gradient map, EdgesGeometry outline, shadow map, karakter = papan tegak CanvasTexture (menulis depth), renderOrder cangkang/decal |
 | `camera/camera3d.js` | kamera shot orbit/eksplisit, interpolasi busur (yaw/pitch/log-dist), handheld fbm, shake |
 | `2d/engine2d.js` | stage 2D: layer parallax, kamera pan/zoom/rotate |
 | `objects/props3d.js`, `objects/props2d.js` | prefab |
