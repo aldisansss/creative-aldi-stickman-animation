@@ -12,6 +12,17 @@ import * as props3d from './objects/props3d.js';
 import * as props2d from './objects/props2d.js';
 import { drawCaptions } from './caption/captions.js';
 
+// KINERJA: semua kanvas 2D memakai rasterisasi CPU. Tanpa ini Chrome headless menggambar kanvas 2D lewat GPU tiruan
+// (SwiftShader) yang jauh lebih lambat — perintah gambar ditunda lalu dikerjakan saat frame diambil (toDataURL).
+// Terukur 3–4× lebih cepat, terutama di mesin 1 core (Claude.ai). Konteks WebGL (Three.js) tidak terpengaruh.
+{
+  const orig = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (type, opts) {
+    if (type === '2d') opts = { willReadFrequently: true, ...(opts || {}) };
+    return orig.call(this, type, opts);
+  };
+}
+
 const qs = new URLSearchParams(location.search);
 const PROJECT = (qs.get('project') || '/project/').replace(/\/?$/, '/');
 
@@ -180,8 +191,12 @@ async function inst(i) {
 }
 
 /** Render waktu global t (detik) ke canvas utama. */
+const PREVIEW = /[?&]preview=/.test(location.search); // pratinjau interaktif: tampilkan di kanvas halaman
+const PROF = (k, t0) => { if (window.__profOn) { const P = (window.__prof = window.__prof || {}); P[k] = (P[k] || 0) + performance.now() - t0; } };
 window.__renderTime = async (t) => {
-  const cfg = state.cfg, W = cfg.width, H = cfg.height, ctx = state.mctx;
+  const T0 = performance.now();
+  const cfg = state.cfg, W = cfg.width, H = cfg.height;
+  let ctx = state.mctx;
   const list = state.scenes;
   let i = list.findIndex((e) => t >= e.sc.start && t < e.sc.end);
   if (i < 0) i = t < list[0].sc.start ? 0 : list.length - 1;
@@ -192,21 +207,22 @@ window.__renderTime = async (t) => {
   const local = t - cur.sc.start;
   if (i > 0 && tr.type !== 'cut' && local < (tr.dur || 0.4)) {
     const prev = await inst(i - 1);
-    prev.render(t - prev.sc.start);
-    cur.render(local);
-    composite(ctx, W, H, prev.canvas, cur.canvas, local / (tr.dur || 0.4), tr);
+    let q = performance.now(); prev.render(t - prev.sc.start); cur.render(local); PROF('engine', q);
+    q = performance.now(); composite(ctx, W, H, prev.canvas, cur.canvas, local / (tr.dur || 0.4), tr); PROF('transisi', q);
   } else {
-    cur.render(local);
-    ctx.clearRect(0, 0, W, H);
-    ctx.drawImage(cur.canvas, 0, 0);
+    let q = performance.now(); cur.render(local); PROF('engine', q);
+    if (PREVIEW) { q = performance.now(); ctx.clearRect(0, 0, W, H); ctx.drawImage(cur.canvas, 0, 0); PROF('salin', q); }
+    else { ctx = cur.canvas.getContext('2d'); } // KINERJA: tanpa salin satu layar penuh — frame diambil langsung dari kanvas adegan
   }
-  grade(ctx, W, H, cur.meta.grade || cfg.grade);
-  if (cfg.captionStyle?.enabled !== false) drawCaptions(ctx, W, H, t, state.captions, cfg.captionStyle || {});
+  state.out = ctx.canvas;
+  let q2 = performance.now(); grade(ctx, W, H, cur.meta.grade || cfg.grade); PROF('grading', q2);
+  q2 = performance.now(); if (cfg.captionStyle?.enabled !== false) drawCaptions(ctx, W, H, t, state.captions, cfg.captionStyle || {}); PROF('caption', q2);
+  PROF('renderTime_total', T0);
   return { scene: cur.sc.id, backend: cur.backend };
 };
 
 window.__frame = async (i, quality = 0.95) => {
   await window.__renderTime(i / state.cfg.fps);
-  return state.main.toDataURL('image/jpeg', quality);
+  return (state.out || state.main).toDataURL('image/jpeg', quality);
 };
 window.__state = state;

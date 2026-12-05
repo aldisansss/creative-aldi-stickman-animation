@@ -90,6 +90,8 @@ export function createLite3D(canvas) {
   function render(world, pose, t) {
     const W = canvas.width, H = canvas.height;
     const frameNo = ++G_FRAME;
+    const PF = (k, t0) => { if (window.__profOn) { const P = (window.__prof = window.__prof || {}); P['lite.' + k] = (P['lite.' + k] || 0) + performance.now() - t0; } };
+    let tq = performance.now();
     let regionPx = 0, animPx = 0;
     const env = world.env;
     const S = H / 1080; // skala garis relatif 1080p
@@ -218,6 +220,7 @@ export function createLite3D(canvas) {
     // di seluruh layar (sisi yang saling menembus dipotong). Karakter & sprite = papan (polygon) yang disisipkan ke tree;
     // bila terpotong, tiap potongan digambar dengan clip. Lantai (cangkang datar di bawah kamera) digambar paling awal,
     // lalu bayangan. Efek (partikel, cahaya) paling akhir.
+    PF('siapkan_objek', tq); tq = performance.now();
     const faces = [], boards = [], fx = [];
     const floorObjs = new Set();
     for (const it of items) {
@@ -298,6 +301,7 @@ export function createLite3D(canvas) {
       node.plane = pl; node.on = on; node.front = { list: front }; node.back = { list: back };
       stack.push(node.front, node.back);
     }
+    PF('bangun_bsp', tq); tq = performance.now();
     // sisipkan papan karakter/sprite (dipotong bila melintasi bidang)
     for (const it of boards) {
       if (!it.board) continue;
@@ -336,10 +340,13 @@ export function createLite3D(canvas) {
       ctx.save(); ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); ctx.closePath(); ctx.clip(); draw(); ctx.restore();
     };
 
+    PF('sisip_papan', tq); tq = performance.now();
     // 1) lantai (jauh → dekat) + decal lantai, 2) bayangan
     floor.sort((a, b) => (a.decal ? 1 : 0) - (b.decal ? 1 : 0) || b.key - a.key);
     for (const it of floor) drawFace(it);
+    PF('gambar_lantai', tq); tq = performance.now();
     drawShadows();
+    PF('gambar_bayangan', tq); tq = performance.now();
     // 3) BSP belakang → depan
     const walk = [{ node: root, phase: 0 }];
     while (walk.length) {
@@ -350,9 +357,11 @@ export function createLite3D(canvas) {
       if (top.phase === 0) { walk.push({ node, phase: 1 }); walk.push({ node: far, phase: 0 }); }
       else { for (const f of node.on) drawFace(f); walk.push({ node: near, phase: 0 }); }
     }
+    PF('gambar_bsp', tq); tq = performance.now();
     // 4) efek
     fx.sort((a, b) => a.layer - b.layer || b.key - a.key);
     for (const it of fx) { if (it.kind === 'light') drawLight(it); else if (it.kind === 'particles') drawParticles(it); }
+    PF("efek", tq); tq = performance.now();
     // buang kanvas wilayah yang tidak dipakai beberapa frame terakhir — termasuk milik adegan lain (mencegah memori menumpuk)
     for (const o of REG_OBJS) { for (const [k2, r] of o._reg) if (r.used < frameNo - 3) { r.c.width = r.c.height = 0; o._reg.delete(k2); } if (!o._reg.size) REG_OBJS.delete(o); }
 

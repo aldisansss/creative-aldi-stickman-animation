@@ -13,6 +13,7 @@ Klip adegan N mencakup [start_N, start_N+1) termasuk transisi masuknya, jadi has
 from __future__ import annotations
 
 import argparse
+import os
 import base64
 import subprocess
 import sys
@@ -22,7 +23,18 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from common import ENGINE, eprint, frame_size, launch_browser, load_json, open_player, save_json, sha_files, start_server  # noqa: E402
 
-CHUNK = 90
+CHUNK = 30  # frame per potongan (1 dtk @30fps): progres tersimpan sering → aman bila proses dihentikan
+
+
+class BudgetStop(Exception):
+    """Anggaran waktu (--budget) hampir habis: berhenti rapi, progres tersimpan, jalankan lagi untuk melanjutkan."""
+
+
+BUDGET = {"t0": time.time(), "sec": 0.0, "per_frame": None}
+
+
+def budget_left() -> float:
+    return float("inf") if not BUDGET["sec"] else BUDGET["sec"] - (time.time() - BUDGET["t0"])
 
 
 def encoder_cmd(out: Path, fps: int, crf: int = 17, preset: str = "veryfast") -> list[str]:
@@ -57,13 +69,25 @@ def render_clip(page, tl, sc, out_dir: Path, h: str, state: dict, quality: float
         cf = cdir / f"{ci:04d}.mp4"
         if ci in st["done"] and cf.exists():
             continue
-        proc = subprocess.Popen(encoder_cmd(cf, fps), stdin=subprocess.PIPE)
-        for fi in range(a, b):
-            data_url = page.evaluate("([i,q]) => window.__frame(i,q)", [fi, quality])
-            proc.stdin.write(base64.b64decode(data_url.split(",", 1)[1]))
+        # cukupkah sisa anggaran untuk potongan ini? (perkiraan dari kecepatan frame sebelumnya + 8 dtk cadangan)
+        if BUDGET["per_frame"] is not None and budget_left() < BUDGET["per_frame"] * (b - a) + 8:
+            raise BudgetStop()
+        proc = subprocess.Popen(encoder_cmd(cf, fps), stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        tc = time.time()
+        try:
+            for fi in range(a, b):
+                data_url = page.evaluate("([i,q]) => window.__frame(i,q)", [fi, quality])
+                proc.stdin.write(base64.b64decode(data_url.split(",", 1)[1]))
+                if budget_left() < 4:  # darurat: potongan ini dibuang, potongan sebelumnya aman
+                    raise BudgetStop()
+        except BudgetStop:
+            proc.stdin.close(); proc.wait(); cf.unlink(missing_ok=True)
+            raise
         proc.stdin.close()
         if proc.wait() != 0:
             raise RuntimeError(f"ffmpeg gagal pada {cf}")
+        pf = (time.time() - tc) / max(1, b - a)
+        BUDGET["per_frame"] = pf if BUDGET["per_frame"] is None else 0.5 * BUDGET["per_frame"] + 0.5 * pf
         st["done"].append(ci)
         save_json(out_dir / "state.json", state)
         el = time.time() - t_start
@@ -88,7 +112,11 @@ def main():
     ap.add_argument("--res", default=None, help="720p/1080p override")
     ap.add_argument("--overview", action="store_true", help="stills dengan kamera atas (cek tata letak 3D / debug)")
     ap.add_argument("--quality", type=float, default=0.95, help="kualitas JPEG frame antara (0.8–1.0)")
+    ap.add_argument("--budget", type=float, default=float(os.environ.get("SA_BUDGET", 0) or 0),
+                    help="batas waktu (detik) untuk SATU panggilan; berhenti rapi sebelum habis, jalankan lagi untuk "
+                         "melanjutkan (exit code 3). Pakai di lingkungan dengan batas waktu perintah, mis. Claude.ai: --budget 270")
     a = ap.parse_args()
+    BUDGET["sec"] = a.budget
     project = Path(a.project).resolve()
     tl = load_json(project / "timeline.json")
     if not tl:
@@ -111,7 +139,7 @@ def main():
                     page.evaluate("() => { window.__overview = {}; }")
                 for tt in [float(x) for x in a.stills.split(",") if x.strip()]:
                     r = page.evaluate("t => window.__renderTime(t)", tt)
-                    url = page.evaluate("() => window.__state.main.toDataURL('image/jpeg', 0.92)")
+                    url = page.evaluate("() => (window.__state.out || window.__state.main).toDataURL('image/jpeg', 0.92)")
                     p = sdir / f"{'ov_' if a.overview else ''}t{tt:07.2f}.jpg"
                     p.write_bytes(base64.b64decode(url.split(",", 1)[1]))
                     print(f"still {tt:.2f}s [{r['scene']}/{r['backend']}] → {p}")
@@ -133,7 +161,17 @@ def main():
                 if sc["id"] in force:
                     state.get("chunks", {}).pop(sc["id"], None)
                 eprint(f"▶ render {sc['id']} [{sc['start']:.2f}–{sc['end']:.2f}s]")
-                clip = render_clip(page, tl, sc, out_dir, h, state, a.quality, logs)
+                try:
+                    clip = render_clip(page, tl, sc, out_dir, h, state, a.quality, logs)
+                except BudgetStop:
+                    save_json(out_dir / "state.json", state)
+                    browser.close()
+                    total = sum(x["endFrame"] - x["startFrame"] for x in tl["scenes"])
+                    done = sum((x["endFrame"] - x["startFrame"]) for x in tl["scenes"] if state.get("clips", {}).get(x["id"]) and (out_dir / "clips" / f"{x['id']}.mp4").exists())
+                    done += sum(min(CHUNK * len(c.get("done", [])), 10**9) for sid, c in state.get("chunks", {}).items() if not state.get("clips", {}).get(sid))
+                    print(f"BELUM SELESAI (batas waktu {a.budget:.0f} dtk): ±{min(done, total)}/{total} frame tersimpan. "
+                          f"Jalankan perintah yang SAMA lagi untuk melanjutkan.", flush=True)
+                    sys.exit(3)
                 state.setdefault("clips", {})[sc["id"]] = h
                 save_json(out_dir / "state.json", state)
                 clips.append(clip)

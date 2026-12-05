@@ -154,7 +154,17 @@ Ikuti urutan ini. Buat task list agar progres terlihat.
 12. **Perbaiki** adegan bermasalah → `sa.py make <project> --scenes s03` (hanya adegan itu yang dirender ulang).
 13. **Ekspor & kirim MP4** — file ada di `<project>/exports/<judul>_vN.mp4` (nama tidak pernah ditimpa; revisi menjadi _v2, _v3, …). Kirim ke user dengan alat kirim file yang tersedia.
 
-Waktu render (acuan, Lite3D, 1080p): ±2–3 detik proses per 1 detik video. Untuk iterasi cepat gunakan `--res 720p`.
+Waktu render (acuan, Lite3D, 1080p): ±3–4 detik proses per 1 detik video di komputer biasa; lebih lama di mesin 1 core.
+Untuk iterasi cepat gunakan `--res 720p`.
+
+**Lingkungan dengan batas waktu per perintah (Claude.ai: ±300 dtk, 1 core)** — JANGAN membungkus dengan `timeout`
+(proses yang dibunuh paksa merusak potongan yang sedang dirender). Pakai anggaran waktu bawaan:
+```bash
+python3 "$SKILL_DIR/scripts/sa.py" make <project> --name <judul> --budget 270
+```
+Render berhenti RAPI sebelum 270 dtk, progres tersimpan per potongan 1 dtk (30 frame), keluar dengan kode 3 dan pesan
+`BELUM SELESAI`. Jalankan perintah yang SAMA lagi (tanpa mengubah adegan) sampai keluar `OK ekspor` — tanpa bertanya ke user
+di antara putaran. Sampaikan perkiraan sisa waktu dari jumlah frame yang tersimpan.
 
 ---
 
@@ -166,7 +176,7 @@ Semua tersimpan terstruktur di folder project (source adegan, `storyboard.json`,
 2. `sa.py make <project>` — cache berbasis hash otomatis hanya merender ulang adegan yang berubah (dan adegan sesudahnya bila transisinya bergantung pada adegan itu).
 3. Ekspor menjadi versi baru (`_v2`, `_v3`, …) dan catat perubahan di `NOTES.md`.
 
-Render yang terhenti dapat dilanjutkan dengan menjalankan perintah yang sama (progres per chunk 90 frame tersimpan di `render/<res>/state.json`).
+Render yang terhenti dapat dilanjutkan dengan menjalankan perintah yang sama (progres per potongan 30 frame tersimpan di `render/<res>/state.json`).
 
 ---
 
