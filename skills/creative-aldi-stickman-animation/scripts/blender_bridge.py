@@ -219,6 +219,18 @@ def _write(dirp: Path, images: dict) -> None:
         (dirp / f"{k}.png").write_bytes(base64.b64decode(url.split(",", 1)[1]))
 
 
+def _short_dir(d: Path) -> Path:
+    """Windows: Blender gagal membuka/menulis file bila path > 260 karakter (mis. project di folder bertingkat dalam).
+    Bila path folder frame panjang, kerja & render Blender dilakukan di folder temp pendek, lalu JPG dipindah ke d."""
+    if os.name == "nt" and len(str(d)) > 120:
+        import hashlib
+        import tempfile
+        sd = Path(tempfile.gettempdir()) / "sa_bl" / hashlib.md5(str(d).encode("utf-8")).hexdigest()[:10]
+        sd.mkdir(parents=True, exist_ok=True)
+        return sd
+    return d
+
+
 def ensure_frames(page, project: Path, tl: dict, sc: dict, frames, label: str = "") -> int:
     """Pastikan frame Blender (global) untuk adegan sc tersedia. Return jumlah frame yang dirender."""
     blender = find_blender()
@@ -240,7 +252,8 @@ def ensure_frames(page, project: Path, tl: dict, sc: dict, frames, label: str = 
     need = sorted({int(f) for f in frames if not (d / f"f{int(f):06d}.jpg").exists()})
     if not need:
         return 0
-    work = d / "_work"
+    wd = _short_dir(d)  # == d kecuali path Windows terlalu panjang
+    work = wd / "_work"
     if work.exists():
         shutil.rmtree(work, ignore_errors=True)
     img = work / "img"
@@ -263,7 +276,7 @@ def ensure_frames(page, project: Path, tl: dict, sc: dict, frames, label: str = 
         if (k + 1) % 30 == 0:
             eprint(f"  [blender] {sc['id']}{label}: ekspor {k + 1}/{len(need)} frame ({time.time() - t0:.0f}s)")
     gopts = {k: v for k, v in ((load_json(project / "storyboard.json", {}) or {}).get("blender") or {}).items() if k != "quality"}
-    dump = {"width": tl["width"], "height": tl["height"], "fps": tl["fps"], "quality": q, "outDir": str(d), "imgDir": "img", "globalOpts": gopts,
+    dump = {"width": tl["width"], "height": tl["height"], "fps": tl["fps"], "quality": q, "outDir": str(wd), "imgDir": "img", "globalOpts": gopts,
             "static": st, "frames": dump_frames}
     (work / "dump.json").write_text(json.dumps(dump), encoding="utf-8")
     eprint(f"  [blender] {sc['id']}{label}: ekspor {len(need)} frame selesai ({time.time() - t0:.0f}s) → render Eevee [{q}]")
@@ -281,12 +294,19 @@ def ensure_frames(page, project: Path, tl: dict, sc: dict, frames, label: str = 
                 eprint(f"  [blender] {sc['id']}{label}: frame {i}/{n} ({el:.0f}s, ±{el / i:.2f} dtk/frame)")
         elif "[blender]" in line or "Error" in line or "Traceback" in line:
             eprint("  " + line.rstrip())
-    if proc.wait() != 0:
+    rc = proc.wait()
+    if wd != d:  # pindahkan frame selesai dari folder temp pendek ke folder project
+        for f in wd.glob("f*.jpg"):
+            if not f.name.endswith(".tmp.jpg"):
+                shutil.move(str(f), str(d / f.name))
+    if rc != 0:
         raise RuntimeError("Blender gagal merender adegan %s:\n%s" % (sc["id"], "\n".join(tail)))
     missing = [gi for gi in need if not (d / f"f{gi:06d}.jpg").exists()]
     if missing:
         raise RuntimeError(f"Blender selesai tetapi {len(missing)} frame tidak ada (mis. {missing[:3]}). Log:\n" + "\n".join(tail))
     if not os.environ.get("SA_BLENDER_KEEP"):
+        if wd != d:
+            shutil.rmtree(wd, ignore_errors=True)
         shutil.rmtree(work, ignore_errors=True)  # PNG antara bisa besar; hasil JPG tetap disimpan (SA_BLENDER_KEEP=1 menyimpannya)
     return len(need)
 

@@ -166,10 +166,14 @@ Ikuti urutan ini. Buat task list agar progres terlihat.
      dan jarak 1–2 cm dari permukaan; di permukaan bulat tambahkan `bend`. Jangan pakai sprite billboard untuk tempelan.
    - Sprite billboard hanya untuk benda "melayang" yang selalu menghadap kamera (awan, ikon, efek).
    - **Benda yang dipegang WAJIB menempel ke tangan**: benda kecil → `hero.hold` (2D, digambar di tangan; bisa
-     `hand:'both'`, `from/to`); benda 3D → `W.attach(benda, hero, {hand, from, to})`. JANGAN menaruh benda di
-     koordinat tetap "dekat tangan" — saat pose/kamera berubah benda akan melayang. Pilih pose yang tangannya
-     memegang (`carry`, `holdUp`, `push`, `point`, `reach`). Saat benda diletakkan/dilempar, akhiri `to` lalu buat
-     benda baru di posisi jatuhnya.
+     `hand:'both'`, `from/to`); benda 3D/sprite → `W.attach(benda, hero, {hand, from, to})`. Dua tangan (`'both'`)
+     = IK otomatis: kedua tangan di tepi benda, lengan di depan benda. JANGAN menaruh benda di koordinat tetap
+     "dekat tangan". Saat benda diletakkan/dilempar, akhiri `to` lalu buat benda baru di posisi jatuhnya.
+   - **Tangan menyentuh benda di dunia** (menggambar di kertas, menekan tombol, memegang benda di meja) →
+     `hero.reach([{hand, target, from, to}])` (IK). Jangan mengandalkan pose `carry`/`work`/`reach` saat karakter
+     menghadap kamera: pose itu untuk tampak samping, tangannya akan jauh dari benda.
+   - **Karakter**: kepala default sudah tidak bulat sempurna & berambut padat. Beri tiap tokoh gaya/warna rambut
+     berbeda (`hair:'short'|'side'|'pompadour'|'curly'|'long'|…`); jangan memakai `strands` (3 helai).
    - Cek tata letak dengan `sa.py stills <project> t --overview` sebelum render penuh.
 7. **Atur timeline, gerak karakter, objek, kamera** — sinkronkan dengan `S.at('kata')` / `S.span('frasa')` agar aksi jatuh tepat pada kata yang diucapkan.
 8. **Render** — cek cepat dulu dengan frame diam, lalu render:

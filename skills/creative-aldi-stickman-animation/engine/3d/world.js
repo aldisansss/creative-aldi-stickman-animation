@@ -3,7 +3,7 @@
 // Rotasi dalam DERAJAT [rx, ry, rz], urutan penerapan: Z → X → Y.
 import { v3, deg, rng } from '../core/math.js';
 import { createCharacter } from '../character/controller.js';
-import { drawStickman } from '../character/stickman.js';
+import { drawStickman, holdAnchor } from '../character/stickman.js';
 import { cameraBasis } from '../camera/camera3d.js';
 
 // konteks kanvas palsu (tanpa menggambar) untuk menghitung posisi sendi stickman
@@ -203,7 +203,7 @@ export function createWorld(opts = {}) {
         texRes: p.texRes || 512,
       });
     }
-    return add({ type: 'sprite', pos: p.pos || [0, 0, 0], size: p.size || [1, 1], anchor: p.anchor || 'bottom', draw: p.draw, parent: p.parent ? W.get(p.parent) : null, id: p.id, update: p.update, castShadow: p.castShadow ?? false, layer: p.layer ?? 1, depthBias: p.depthBias || 0, fog: p.fog ?? true, opacity: p.opacity ?? 1 });
+    return add({ type: 'sprite', kind: p.kind || null, seed: p.seed, color: p.color, pos: p.pos || [0, 0, 0], size: p.size || [1, 1], anchor: p.anchor || 'bottom', draw: p.draw, parent: p.parent ? W.get(p.parent) : null, id: p.id, update: p.update, castShadow: p.castShadow ?? false, layer: p.layer ?? 1, depthBias: p.depthBias || 0, fog: p.fog ?? true, opacity: p.opacity ?? 1 });
   };
 
   /** Karakter stickman (billboard yang tahu arah hadap). opts = createCharacter opts + height (meter). */
@@ -237,40 +237,120 @@ export function createWorld(opts = {}) {
     return q;
   };
   /**
-   * Tempelkan benda 3D ke TANGAN karakter: posisinya dihitung ulang setiap frame dari pose + sudut kamera,
-   * sehingga benda selalu ikut tangan (tidak pernah melayang). Benda harus objek tingkat atas (tanpa parent).
-   * opts: { hand:'R'|'L'|'both', offset:[x,y,z] (meter, dunia), from, to (detik lokal; di luar rentang benda disembunyikan) }
+   * Tempelkan benda 3D ke TANGAN karakter. Posisi dihitung ulang tiap frame dari pose + kamera (tidak melayang).
+   * opts: { hand:'R'|'L'|'both', offset:[x,y,z] (meter, dunia), from, to, grip (meter, setengah lebar pegangan
+   *         untuk 'both'; default 0.17), at:[x,y] (titik pegang dalam satuan layar karakter, opsional) }
+   * 'both' = benda di depan dada/perut dan KEDUA tangan di-IK ke sisi kiri-kanan benda (selalu terlihat memegang).
    */
   W.attachments = [];
-  W.attach = (obj, ch, opts = {}) => { obj = W.get(obj); W.attachments.push({ obj, ch, hand: opts.hand || 'R', offset: opts.offset || [0, 0, 0], from: opts.from, to: opts.to }); return obj; };
-  /** Dipanggil runtime setelah kamera diketahui (sebelum render). kind = 'three' | 'lite'. */
+  W.attach = (obj, ch, opts = {}) => { obj = W.get(obj); W.attachments.push({ obj, ch, hand: opts.hand || 'R', offset: opts.offset || [0, 0, 0], from: opts.from, to: opts.to, grip: opts.grip, at: opts.at }); return obj; };
+
+  const targetPos = (tg, t) => {
+    if (typeof tg === 'function') return tg(t);
+    if (Array.isArray(tg)) return tg;
+    if (tg && tg.obj !== undefined) return W.worldPos(tg.obj, tg.offset || [0, 0, 0]);
+    return W.worldPos(tg);
+  };
+  /** Dipanggil runtime setelah kamera diketahui (sebelum render). kind = 'three' | 'lite' (blender = 'three'). */
   W.resolveAttachments = (pose, kind, t) => {
-    if (!W.attachments.length) return;
     const { f, r } = cameraBasis(pose);
-    for (const a of W.attachments) {
-      const rec = W.byId[a.ch.id]; const s = rec && rec._state;
-      if (!s) continue;
-      const on = (a.from == null || t >= a.from) && (a.to == null || t <= a.to) && s.visible !== false;
-      a.obj.visible = on;
-      if (!on) continue;
+    const byChar = new Map();
+    for (const a of W.attachments) { if (!byChar.has(a.ch.id)) byChar.set(a.ch.id, []); byChar.get(a.ch.id).push(a); }
+    for (const o of W.objects) {
+      if (o.type !== 'character' || !o._state) continue;
+      const s = o._state, h = o.ch.height * (s.scale || 1);
+      const atts = (byChar.get(o.ch.id) || []);
       // arah hadap relatif kamera — sama persis dengan backend
       const yaw = deg(s.yaw || 0), fw = [Math.sin(yaw), 0, Math.cos(yaw)];
       const front = -v3.dot(fw, f), side = v3.dot(fw, r), view = front < -0.3 ? 'back' : 'front';
-      const turn = Math.min(1, Math.abs(side) * 1.1);
-      const j = drawStickman(NOOP, 0, 0, 1, { ...s, turn: view === 'back' ? turn * 0.5 : turn, flip: side < 0, view });
-      const hp = a.hand === 'L' ? j.handL : a.hand === 'both' ? [(j.handR[0] + j.handL[0]) / 2, (j.handR[1] + j.handL[1]) / 2] : j.handR;
-      if (!hp) continue;
-      const h = a.ch.height * (s.scale || 1), pos = s.pos;
-      const dx = pose.pos[0] - pos[0], dz = pose.pos[2] - pos[2], L = Math.hypot(dx, dz) || 1e-6;
-      const nb = [dx / L, 0, dz / L], rb = [nb[2], 0, -nb[0]];
-      const elev = Math.atan2(Math.abs(pose.pos[1] - (pos[1] + h * 0.5)), L);
-      // tinggi tampil papan karakter: Three.js = 1/max(0.74,cos), Lite3D = tegak di layar (≈1/cos)
-      const k = 1 / Math.max(kind === 'three' ? 0.74 : 0.3, Math.cos(elev));
-      // Three.js menggambar stickman setinggi 0.94 papan; Lite3D setinggi penuh
-      const g = kind === 'three' ? 0.94 : 1;
-      // sedikit di depan papan (ke arah kamera) agar benda tampil DI tangan, bukan di belakangnya
-      a.obj.pos = [pos[0] + rb[0] * hp[0] * h * g + nb[0] * 0.04 * h + a.offset[0], pos[1] - hp[1] * h * g * k + a.offset[1], pos[2] + rb[2] * hp[0] * h * g + nb[2] * 0.04 * h + a.offset[2]];
+      const turn0 = Math.min(1, Math.abs(side) * 1.1), turn = view === 'back' ? turn0 * 0.5 : turn0, flip = side < 0;
+      // 1) tarikan papan ke arah kamera: dasar + kedalaman target raihan
+      let B = charBoard(pose, s, h, kind, 0);
+      const pull = kind === 'lite' ? 0 : (o.ch.boardPull ?? 0.16 * h);
+      const reaches = (s.reach || []).filter((q) => q.w > 0).map((q) => ({ ...q, P: targetPos(q.target, t) })).filter((q) => q.P);
+      // lengan yang meraih benda di depan badan digambar di PAPAN LENGAN terpisah yang ditarik ke kedalaman benda,
+      // sehingga tangan tampil di depan permukaan yang disentuh, sementara badan tetap tertutup benar oleh meja dsb.
+      let armPull = null;
+      if (kind !== 'lite') for (const q of reaches) { const d = v3.dot(v3.sub(q.P, s.pos), B.nb) + 0.05; if (d > pull + 0.02) armPull = Math.max(armPull ?? 0, d); }
+      s.boardPull = pull; s.armPull = armPull;
+      B = charBoard(pose, s, h, kind, pull);
+      s._board = B;
+      // 2) target IK (satuan layar karakter)
+      const ik = {};
+      const fl = flip ? -1 : 1;
+      for (const q of reaches) {
+        const u = boardUnits(B, pose, q.P, h);
+        if (q.hand === 'both') { const g = (q.grip ?? 0.12) / (h * B.g); ik.R = { p: [u[0] + fl * g, u[1]], w: q.w }; ik.L = { p: [u[0] - fl * g, u[1]], w: q.w }; }
+        else ik[q.hand === 'L' ? 'L' : 'R'] = { p: u, w: q.w };
+      }
+      const S = o.ch.style;
+      for (const a of atts) {
+        const on = (a.from == null || t >= a.from) && (a.to == null || t <= a.to) && s.visible !== false;
+        a._on = on;
+        if (!on || a.hand !== 'both') continue;
+        const anc = holdAnchor(S, turn, flip, { at: a.at });
+        // lebar pegangan default = 42% lebar benda (sprite) → tangan tepat di tepi kiri-kanan benda
+        const gw = a.grip ?? (a.obj.size ? a.obj.size[0] * 0.42 : 0.17);
+        const g = gw / (h * B.g);
+        // tangan harus tampil DI DEPAN benda yang dipegang → lengan di papan terpisah sedikit di depan benda
+        if (kind !== 'lite') s.armPull = Math.max(s.armPull ?? 0, pull + 0.05 * h + 0.04);
+        if (!ik.R) ik.R = { p: [anc[0] + fl * g, anc[1]], w: 1 };
+        if (!ik.L) ik.L = { p: [anc[0] - fl * g, anc[1]], w: 1 };
+        a._anchor = anc;
+      }
+      s.ik = Object.keys(ik).length ? ik : null;
+      // 3) letakkan benda yang dipegang
+      for (const a of atts) {
+        a.obj.visible = !!a._on;
+        if (!a._on) continue;
+        let hp;
+        if (a.hand === 'both') hp = a._anchor;
+        else {
+          const j = drawStickman(NOOP, 0, 0, 1, { ...s, turn, flip, view });
+          hp = a.hand === 'L' ? j.handL : j.handR;
+        }
+        if (!hp) continue;
+        const wp = boardWorld(B, hp, h);
+        // sedikit di depan papan (ke arah kamera) agar benda tampil DI tangan, bukan di belakangnya
+        a.obj.pos = [wp[0] + B.nb[0] * 0.05 * h * B.m + a.offset[0], wp[1] + a.offset[1], wp[2] + B.nb[2] * 0.05 * h * B.m + a.offset[2]];
+      }
     }
   };
   return W;
+}
+
+
+/**
+ * Papan karakter (2D di ruang 3D) — SATU sumber kebenaran untuk Three.js, Blender & penempelan benda.
+ * Papan tegak menghadap kamera (sumbu Y). `pull` = papan digeser SEPANJANG sinar kamera→kaki sejauh `pull` meter
+ * (horizontal) dan diperkecil sebanding, sehingga di layar ukurannya & posisinya IDENTIK, tetapi kedalamannya lebih
+ * dekat ke kamera. Ini mencegah papan (yang lebar) menembus benda di dekat karakter (sandaran kursi, meja, dinding)
+ * — penyebab wajah/badan "muncul-hilang".
+ * Mengembalikan { base, nb, rb, k, g, m, L }: base = titik kaki papan; m = skala; g = tinggi gambar/papan.
+ */
+export function charBoard(pose, s, h, kind = 'three', pull = null) {
+  const C = pose.pos, P = s.pos;
+  const dx = C[0] - P[0], dz = C[2] - P[2], L = Math.hypot(dx, dz) || 1e-6;
+  const nb = [dx / L, 0, dz / L], rb = [nb[2], 0, -nb[0]];
+  const elev = Math.atan2(Math.abs(C[1] - (P[1] + h * 0.5)), L);
+  const k = 1 / Math.max(kind === 'lite' ? 0.3 : 0.74, Math.cos(elev));
+  const g = kind === 'lite' ? 1 : 0.94;
+  const pl = kind === 'lite' ? 0 : Math.max(0, Math.min(pull ?? s.boardPull ?? 0, L - 0.3));
+  const m = (L - pl) / L;
+  const base = [C[0] + (P[0] - C[0]) * m, C[1] + (P[1] - C[1]) * m, C[2] + (P[2] - C[2]) * m];
+  return { base, nb, rb, k, g, m, L };
+}
+/** Satuan layar karakter (x kanan, y ke bawah, kaki=(0,0), tinggi=1) → titik dunia pada papan. */
+export function boardWorld(B, u, h) {
+  const sx = u[0] * h * B.g * B.m, sy = (-u[1] * h * B.g * B.k + 0.006 * h * B.k) * B.m;
+  return [B.base[0] + B.rb[0] * sx, B.base[1] + sy, B.base[2] + B.rb[2] * sx];
+}
+/** Titik dunia → satuan layar karakter (diproyeksikan sepanjang sinar kamera ke bidang papan). */
+export function boardUnits(B, pose, P, h) {
+  const C = pose.pos, d = v3.sub(P, C);
+  const den = v3.dot(d, B.nb);
+  const sP = Math.abs(den) < 1e-6 ? 1 : v3.dot(v3.sub(B.base, C), B.nb) / den;
+  const Q = v3.add(C, v3.scale ? v3.scale(d, sP) : [d[0] * sP, d[1] * sP, d[2] * sP]);
+  const rel = v3.sub(Q, B.base);
+  return [v3.dot(rel, B.rb) / (h * B.g * B.m), -((rel[1] / B.m) - 0.006 * h * B.k) / (h * B.g * B.k)];
 }

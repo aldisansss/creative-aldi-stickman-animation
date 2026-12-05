@@ -4,6 +4,7 @@
 import { drawStickman } from '../character/stickman.js';
 import { cameraBasis } from '../camera/camera3d.js';
 import { v3, deg, clamp, hexToRgb } from '../core/math.js';
+import { charBoard } from './world.js';
 
 export async function loadThreeBackend() {
   const THREE = await import('/vendor/three.module.js');
@@ -235,6 +236,12 @@ function createThree(THREE, outCanvas) {
       const geo = new THREE.PlaneGeometry(1, 1); geo.translate(0, 0.5, 0);
       node = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.04, depthWrite: true, side: THREE.DoubleSide }));
       node.userData = { c, tex };
+      { // papan LENGAN (IK meraih benda di depan badan) — kedalaman = benda yang diraih
+        const ca = document.createElement('canvas'); ca.width = 256; ca.height = 320;
+        const ta = newTex(ca);
+        const arms = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: ta, transparent: true, alphaTest: 0.04, depthWrite: true, side: THREE.DoubleSide }));
+        arms.visible = false; arms.userData = { c: ca, tex: ta }; scene.add(arms); node.userData.arms = arms;
+      }
       if (o.castShadow) { const b = new THREE.Mesh(new THREE.CircleGeometry(o.ch.height * 0.2, 24), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: world.env.shadow, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })); b.rotation.x = -Math.PI / 2; b.scale.y = 0.7; b.renderOrder = -5; node.userData.blob = b; scene.add(b); }
     } else if (o.type === 'sprite') {
       const [w, h] = o.size; const s = spriteFor(o, Math.round(256 * Math.min(4, w / Math.min(w, h))), Math.round(256 * Math.min(4, h / Math.min(w, h)))); node = s.sp; node.userData = s;
@@ -305,13 +312,17 @@ function createThree(THREE, outCanvas) {
       if (o.type === 'character') {
         const s = o._state; if (!s) continue;
         const tc0 = now();
-        n.position.set(...s.pos);
         const h = o.ch.height * (s.scale || 1);
-        // hadapkan papan ke kamera (sumbu Y saja) + kompensasi pemendekan vertikal saat kamera tinggi/rendah
-        const dx = pose.pos[0] - s.pos[0], dz = pose.pos[2] - s.pos[2], dy = pose.pos[1] - (s.pos[1] + h * 0.5);
+        // hadapkan papan ke kamera (sumbu Y saja) + kompensasi pemendekan vertikal saat kamera tinggi/rendah.
+        // Papan DITARIK ke arah kamera (ukuran layar tetap) agar tidak menembus benda di dekat karakter (charBoard).
+        const dx = pose.pos[0] - s.pos[0], dz = pose.pos[2] - s.pos[2];
+        const B = s._board || charBoard(pose, s, h, 'three', s.boardPull);
+        const k = B.k;
+        n.position.set(...B.base);
         n.rotation.set(0, Math.atan2(dx, dz), 0);
-        const k = 1 / Math.max(0.74, Math.cos(Math.atan2(Math.abs(dy), Math.hypot(dx, dz))));
-        n.scale.set(h * 0.8, h * k, 1);
+        n.scale.set(h * 0.8 * B.m, h * k * B.m, 1);
+        const armsN = n.userData.arms;
+        if (armsN) armsN.visible = false;
         if (n.userData.blob) { n.userData.blob.visible = vis; n.userData.blob.position.set(s.pos[0], s.pos[1] + 0.006, s.pos[2]); }
         if (!inView([s.pos[0], s.pos[1] + h * k * 0.5, s.pos[2]], h * k * 0.75)) { prof('karakter', tc0); continue; } // di luar layar
         const yaw = deg(s.yaw || 0), fw = [Math.sin(yaw), 0, Math.cos(yaw)];
@@ -341,9 +352,24 @@ function createThree(THREE, outCanvas) {
         const sxc = c.width / (du * FWc), syc = c.height / (db * FHc);
         x.setTransform(sxc, 0, 0, syc, -u0 * FWc * sxc, -(1 - b1) * FHc * syc);
         const sz = FHc * 0.94;
-        const j = drawStickman(x, FWc / 2, FHc * 0.994, sz, { ...s, turn: view === 'back' ? turn * 0.5 : turn, flip: side < 0, view });
+        const st2 = { ...s, turn: view === 'back' ? turn * 0.5 : turn, flip: side < 0, view };
+        const split = s.armPull != null && armsN;
+        const j = drawStickman(x, FWc / 2, FHc * 0.994, sz, split ? { ...st2, part: 'body' } : st2);
         if (o.ch.extra) o.ch.extra(x, j, s.t, sz);
         x.setTransform(1, 0, 0, 1, 0, 0);
+        if (split) {
+          const BA = charBoard(pose, s, h, 'three', s.armPull);
+          armsN.visible = vis; armsN.position.set(...BA.base); armsN.rotation.set(0, Math.atan2(dx, dz), 0);
+          armsN.scale.set(h * 0.8 * BA.m, h * k * BA.m, 1);
+          const AH = quant(Math.min(FHc, MAXT), 64, MAXT), AW = quant(AH * 0.8, 64, MAXT);
+          fitCanvas(armsN.userData, AW, AH, armsN.material);
+          const xa = armsN.userData.c.getContext('2d');
+          xa.setTransform(1, 0, 0, 1, 0, 0); xa.clearRect(0, 0, armsN.userData.c.width, armsN.userData.c.height);
+          xa.setTransform(armsN.userData.c.width / (AH * 0.8), 0, 0, armsN.userData.c.height / AH, 0, 0);
+          drawStickman(xa, AH * 0.4, AH * 0.994, AH * 0.94, { ...st2, part: 'arms' });
+          xa.setTransform(1, 0, 0, 1, 0, 0);
+          armsN.userData.tex.needsUpdate = true;
+        }
         tex.repeat.set(1 / du, 1 / db); tex.offset.set(-u0 / du, -b0 / db);
         tex.needsUpdate = true;
         if (n.userData.blob) { n.userData.blob.visible = vis; n.userData.blob.position.set(s.pos[0], s.pos[1] + 0.006, s.pos[2]); }

@@ -136,3 +136,28 @@ dikoreksi `groundPose()` agar telapak terendah tetap di tanah. Uji: `sa.py gaitt
 ## Memperluas engine
 - Prefab baru → `objects/props3d.js` (kembalikan group). Pose baru → `POSES` di `stickman.js`. Transisi baru → `composite()` di `runtime.js`.
 - Setelah mengubah engine jalankan `python scripts/sa.py selftest` (sudah termasuk `layertest`).
+
+
+## Papan karakter, IK tangan, kepala & rambut (revisi Des 2026)
+
+- **`charBoard()` (world.js)** = satu sumber kebenaran posisi papan karakter untuk Three.js, Blender & penempelan benda.
+  Papan tegak menghadap kamera (sumbu Y), lalu **ditarik sepanjang sinar kamera→kaki** sejauh `boardPull`
+  (default 0.16 × tinggi) dan diperkecil sebanding (`m = (L - pull)/L`) → proyeksi layar identik, tetapi papan lebar
+  (0.8 × tinggi) tidak lagi menembus benda di dekat karakter. Penyebab bug lama "wajah muncul-hilang": papan berdiri
+  tepat di kaki sehingga sisi kiri/kanannya terpotong sandaran kursi/meja di sebelahnya saat kamera bergerak.
+  Blender: papan terlihat tidak melempar bayangan; papan `<id>_sh` di posisi asli (tak terlihat kamera) yang
+  melempar bayangan.
+- **IK lengan (stickman.js)**: `st.ik = {R:{p,w}, L:{p,w}}` (satuan layar karakter) → `solveArm` 2 ruas (siku ke luar,
+  boleh memanjang ≤ 1.35× gaya kartun), dibaurkan dengan pose (`w`). Sumber target: `hold 'both'` (2D),
+  `W.attach(..., {hand:'both'})` dan `ch.reach(...)` — dihitung di `W.resolveAttachments` setelah kamera diketahui
+  (`boardUnits` memproyeksikan titik dunia ke bidang papan sepanjang sinar kamera).
+- **Papan lengan**: bila tangan meraih benda yang lebih dekat ke kamera daripada badan (`armPull`), lengan + benda
+  2D di tangan digambar di papan kedua (`part:'arms'`) pada kedalaman target; badan (`part:'body'`) tetap di papan
+  utama → tangan tampil di atas kertas/meja, badan tetap tertutup meja. `W.attach 'both'` juga memakai papan lengan
+  sedikit di depan benda agar tangan menutupi tepi benda.
+- **Kepala `bean`**: superelips (n=2.45), pipi lebih lebar, ubun-ubun lebih sempit (`headPt/headPath`).
+- **Rambut padat**: kontur kepala diperbesar (1.05×) dipotong garis tumbuh rambut (`hairline`: poni, pelipis,
+  cambang); saat menoleh, belakang kepala (relatif pusat kepala, bukan wajah) tertutup rambut. Gaya `long/bob`
+  punya lapisan belakang (`drawHairBack`). Uji: `sa.py holdtest`.
+- **Blender**: awan `props.cloud` (sprite `kind:'cloud'`) → mesh kumulus 3D; grading compositor saturasi/kontras;
+  path Windows > 260 karakter → kerja Blender di folder temp pendek lalu JPG dipindah ke project.
