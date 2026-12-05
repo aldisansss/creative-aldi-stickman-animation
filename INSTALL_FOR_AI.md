@@ -6,27 +6,46 @@ Ikuti file ini bila user memberi link repo ini dan meminta skill diinstal
 ## Aturan
 - **Minta persetujuan user** sebelum menginstal apa pun. Sebutkan apa saja yang akan diinstal dan dari mana.
 - Instal **hanya dari sumber resmi**: PyPI (pypi.org), installer resmi Playwright, registry npm resmi (registry.npmjs.org),
-  ffmpeg.org / winget `Gyan.FFmpeg` (build yang ditautkan ffmpeg.org) / Homebrew / apt, nodejs.org / winget `OpenJS.NodeJS.LTS`.
+  ffmpeg.org / winget `Gyan.FFmpeg` (build yang ditautkan ffmpeg.org) / Homebrew / apt, nodejs.org / winget `OpenJS.NodeJS.LTS`,
+  blender.org / winget `BlenderFoundation.Blender` / Homebrew cask `blender` / snap `blender`.
   Jangan memakai mirror tidak resmi, skrip pihak ketiga, atau file unduhan acak.
 - Utamakan instalasi di dalam folder skill (venv `.venv` & `node_modules` milik skill) agar konfigurasi sistem tidak terganggu.
-- Jangan menyatakan sebuah mode (3D Three.js / 3D Lite / 2D) berfungsi sebelum self-test-nya lulus.
+- Jangan menyatakan sebuah mode (3D Blender / 3D Three.js / 3D Lite / 2D) berfungsi sebelum self-test-nya lulus.
+- **Engine 3D di Claude Code: Blender Eevee dulu.** Selalu bahas Blender di rencana: bisa dipakai / perlu diinstal /
+  tidak disarankan **beserta alasannya**. Baru setelah itu (bila Blender tidak bisa/ditolak) sarankan Three.js, lalu Lite3D.
 
 ## A. Claude Code (komputer user)
 1. Clone repo:
    ```bash
    git clone <link-repo> creative-aldi-stickman-animation && cd creative-aldi-stickman-animation
    ```
-2. Cek prasyarat: `python --version` (≥3.9), `ffmpeg -version`, `node -v`, `npm -v`.
-3. Sampaikan rencana ke user lalu tunggu persetujuan:
-   - skill disalin ke `~/.claude/skills/creative-aldi-stickman-animation/` (atau `.claude/skills/` project dengan `--scope project`)
+2. Cek prasyarat & status (tidak mengubah apa pun):
+   ```bash
+   python install.py --plan
+   ```
+   Output-nya memuat Python, FFmpeg, Node.js/npm, dan baris **`Blender (Eevee)`** berisi salah satu kondisi:
+   | Kondisi di output | Yang disampaikan ke user |
+   |---|---|
+   | `Blender X terdeteksi → diuji …` | Blender akan diuji render Eevee setelah instal; bila lolos jadi engine 3D default (semi-realistis). |
+   | `Blender belum terpasang; komputer MUMPUNI …` | **Tawarkan instal Blender** (±400 MB, sumber resmi) dengan flag `--blender`. Bila user menolak → Three.js. |
+   | `Blender … terlalu lama …` | Tawarkan memperbarui Blender dengan `--blender` (butuh ≥ 4.2). |
+   | `Blender tidak disarankan: komputer kurang mumpuni (alasan)` | Sebutkan alasannya (mis. tidak ada GPU asli, RAM < 8 GB), lalu sarankan Three.js. |
+3. Sampaikan rencana ke user lalu tunggu persetujuan — **mulai dari status Blender**, baru sisanya:
+   - engine 3D: Blender Eevee (status & alasan di atas) → Three.js → Lite3D
+   - skill disalin ke `~/.claude/skills/creative-aldi-stickman-animation/` (atau `.claude/skills/` project dengan `--scope project`);
+     bila versi lama ada, dipindah ke `~/.claude/skill-backups/`
    - venv + `playwright pillow numpy` dari PyPI · Chromium via `python -m playwright install chromium`
    - `three` dari registry npm (bila Node.js ada) → disalin ke `engine/vendor/`
    - bila FFmpeg/Node.js belum ada: instal via package manager resmi OS (perlu `--system-deps`, kadang butuh admin)
 4. Setelah disetujui:
    ```bash
-   python install.py --yes                 # tambah --system-deps bila user setuju FFmpeg/Node.js diinstal otomatis
+   python install.py --yes                 # + --blender bila user setuju Blender dipasang/diperbarui
+                                           # + --system-deps bila user setuju FFmpeg/Node.js diinstal otomatis
    ```
-5. Laporkan hasil: lokasi skill, status self-test per mode, status three.js, dan lokasi paket
+   Installer menguji render Eevee nyata setelah instal (`[5b]`) dan menyimpan hasilnya, sehingga `sa.py new`
+   otomatis memilih `blender` bila lolos.
+5. Laporkan hasil: lokasi skill, status self-test per mode, baris **`Engine 3D`** dari ringkasan (engine yang dipakai
+   + alasan bila Blender tidak dipakai), status three.js, dan lokasi paket
    `dist/creative-aldi-stickman-animation.skill` (+ cadangan `.zip`).
 6. Beri tahu user: buka sesi baru Claude Code lalu ketik **Mulai**. Untuk Claude.ai chat, lihat bagian B
    (kirim / buka file `.skill` → **Save plugin**; cadangan: upload `.zip`).
