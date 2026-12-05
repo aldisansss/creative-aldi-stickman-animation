@@ -9,6 +9,7 @@
 import { drawStickman } from '../character/stickman.js';
 import { cameraBasis } from '../camera/camera3d.js';
 import { v3, deg, clamp } from '../core/math.js';
+import { charBoard } from './world.js';
 
 const quant = (v, lo, hi) => clamp(Math.ceil(v / 32) * 32, lo, hi);
 
@@ -113,7 +114,7 @@ export function createBlenderExport({ world, cam, hooks, W: SW, H: SH }) {
       } else if (o.type === 'character') {
         out.push({ ...base, height: o.ch.height, shadow: !!o.castShadow });
       } else if (o.type === 'sprite') {
-        out.push({ ...base, size: o.size, anchor: o.anchor, opacity: o.opacity ?? 1, castShadow: !!o.castShadow, glow: !!o.glow });
+        out.push({ ...base, size: o.size, anchor: o.anchor, opacity: o.opacity ?? 1, castShadow: !!o.castShadow, glow: !!o.glow, kind: o.kind || null, seed: o.seed ?? null, color: o.color || null });
       } else if (o.type === 'light') {
         out.push({ ...base, color: o.color, radius: o.radius, intensity: o.intensity });
       } else if (o.type === 'particles') {
@@ -146,35 +147,52 @@ export function createBlenderExport({ world, cam, hooks, W: SW, H: SH }) {
     const images = {}, xf = {}, img = {}, parts = {};
     const camM = [r[0], u[0], -f[0], pose.pos[0], r[1], u[1], -f[1], pose.pos[1], r[2], u[2], -f[2], pose.pos[2], 0, 0, 0, 1];
     const tgtDist = Math.hypot(...v3.sub(pose.target, pose.pos));
-    const setM = (o, m) => {
-      const id = ids.get(o), key = m ? round(m).join(',') : 'hide';
+    const setK = (id, m) => {
+      const key = m ? round(m).join(',') : 'hide';
       if (lastM.get(id) === key) return;
       lastM.set(id, key); xf[id] = m ? round(m) : null;
     };
+    const setM = (o, m) => setK(ids.get(o), m);
     for (const o of objs) {
       const id = ids.get(o);
       if (o.type === 'character') {
         const s = o._state;
-        if (!s || s.visible === false) { setM(o, null); continue; }
+        if (!s || s.visible === false) { setM(o, null); setK(`${id}_sh`, null); setK(`${id}_arms`, null); continue; }
         const h = o.ch.height * (s.scale || 1);
-        const dx = pose.pos[0] - s.pos[0], dz = pose.pos[2] - s.pos[2], dy = pose.pos[1] - (s.pos[1] + h * 0.5);
-        const ang = Math.atan2(dx, dz);
-        const k = 1 / Math.max(0.74, Math.cos(Math.atan2(Math.abs(dy), Math.hypot(dx, dz))));
-        setM(o, mul(T(...s.pos), mul(RY(ang), Sc(h * 0.8, h * k, 1))));
+        // papan DITARIK ke arah kamera (ukuran di layar tetap) agar tidak menembus benda di dekat karakter
+        const B = s._board || charBoard(pose, s, h, 'three', s.boardPull);
+        const ang = Math.atan2(B.nb[0], B.nb[2]), k = B.k;
+        const boardM = (b) => mul(T(...b.base), mul(RY(ang), Sc(h * 0.8 * b.m, h * k * b.m, 1)));
+        setM(o, boardM(B));
+        // papan BAYANGAN di posisi asli (tidak terlihat kamera) → bayangan karakter tetap jatuh di tempat yang benar
+        setK(`${id}_sh`, mul(T(...s.pos), mul(RY(ang), Sc(h * 0.8, h * k, 1))));
         const yaw = deg(s.yaw || 0), fw = [Math.sin(yaw), 0, Math.cos(yaw)];
         const front = -v3.dot(fw, f), side = v3.dot(fw, r), view = front < -0.3 ? 'back' : 'front', turn = clamp(Math.abs(side) * 1.1, 0, 1);
         const FHc = quant((h * k * FPX) / depthOf([s.pos[0], s.pos[1] + h * 0.5, s.pos[2]]) * 1.15, 256, 3072), FWc = Math.round(FHc * 0.8);
-        const c = canvas(FWc, FHc), x = c.getContext('2d');
         const sz = FHc * 0.94;
-        const j = drawStickman(x, FWc / 2, FHc * 0.994, sz, { ...s, turn: view === 'back' ? turn * 0.5 : turn, flip: side < 0, view });
+        const st2 = { ...s, turn: view === 'back' ? turn * 0.5 : turn, flip: side < 0, view };
+        const split = s.armPull != null;
+        const c = canvas(FWc, FHc), x = c.getContext('2d');
+        const j = drawStickman(x, FWc / 2, FHc * 0.994, sz, split ? { ...st2, part: 'body' } : st2);
         if (o.ch.extra) o.ch.extra(x, j, s.t, sz);
         img[id] = putImage(id, png(c), images);
+        if (split) { // lengan + benda dipegang di papan terpisah pada kedalaman target raihan
+          const BA = charBoard(pose, s, h, 'three', s.armPull);
+          setK(`${id}_arms`, boardM(BA));
+          const ca = canvas(FWc, FHc), xa = ca.getContext('2d');
+          drawStickman(xa, FWc / 2, FHc * 0.994, sz, { ...st2, part: 'arms' });
+          img[`${id}_arms`] = putImage(`${id}_arms`, png(ca), images);
+        } else setK(`${id}_arms`, null);
         // bayangan kontak (blob) di kaki
         xf[`${id}_blob`] = round(T(s.pos[0], s.pos[1] + 0.006, s.pos[2]));
         continue;
       }
       if (!visibleChain(o)) { setM(o, null); continue; }
       if (o.type === 'mesh' || o.type === 'group') { setM(o, worldM(o)); }
+      else if (o.type === 'sprite' && o.kind === 'cloud') {
+        const p = world.worldPos(o), [w, h] = o.size;
+        setM(o, mul(T(...p), Sc(w, h, w * 0.6))); // awan 3D (dibangun Blender), tidak perlu gambar
+      }
       else if (o.type === 'sprite') {
         const p = world.worldPos(o), [w, h] = o.size;
         // menghadap kamera penuh (seperti THREE.Sprite): sumbu papan = r, u kamera

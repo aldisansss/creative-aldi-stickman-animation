@@ -144,10 +144,11 @@ export function crate(W, p = {}) {
 }
 
 export function tree(W, p = {}) {
-  const g = G(W, p), h = p.h ?? 3;
-  W.cylinder({ parent: g, r: 0.14, rTop: 0.1, h: h * 0.45, color: '#7a4a2a', sides: 8 });
-  W.sphere({ parent: g, r: h * 0.3, pos: [0, h * 0.62, 0], color: p.color || '#4fae4a', wSeg: 10, hSeg: 7 });
-  W.sphere({ parent: g, r: h * 0.22, pos: [h * 0.15, h * 0.85, 0.05], color: shade(p.color || '#4fae4a', 1.12), wSeg: 10, hSeg: 7 });
+  const g = G(W, p), h = p.h ?? 3, c = p.color || '#4fae4a';
+  W.cylinder({ parent: g, r: 0.15, rTop: 0.09, h: h * 0.55, color: '#6e4426', sides: 10, mat: 'wood' });
+  // tajuk = beberapa gumpalan daun (Blender: dedaunan bertekstur) — siluet tidak bulat sempurna
+  const blobs = [[0, 0.62, 0, 0.3], [0.16, 0.8, 0.06, 0.22], [-0.15, 0.74, -0.05, 0.22], [0.02, 0.9, -0.1, 0.18], [-0.05, 0.56, 0.14, 0.2]];
+  blobs.forEach(([x, y, z, r], i) => W.sphere({ parent: g, r: h * r, pos: [h * x, h * y, h * z], color: shade(c, [1, 1.12, 0.9, 1.05, 0.95][i]), wSeg: 12, hSeg: 8, mat: 'foliage' }));
   return g;
 }
 
@@ -189,7 +190,8 @@ export function ground(W, p = {}) {
 /** Awan billboard */
 export function cloud(W, p = {}) {
   const s = p.s ?? 3;
-  return W.sprite({ pos: p.pos || [0, 12, -30], size: [s * 2, s], anchor: 'center', layer: 0, fog: false, draw: (ctx) => {
+  // kind:'cloud' → di Blender dibangun sebagai awan 3D bervolume (lembut, kena cahaya matahari)
+  return W.sprite({ kind: 'cloud', seed: p.seed ?? Math.round(((p.pos?.[0] ?? 0) * 7.3 + (p.pos?.[2] ?? 0) * 3.1) * 10), color: p.color || '#ffffff', pos: p.pos || [0, 12, -30], size: [s * 2, s], anchor: 'center', layer: 0, fog: false, draw: (ctx) => {
     ctx.fillStyle = p.color || '#ffffff';
     for (const [x, y, r] of [[-0.6, 0, 0.45], [0, -0.2, 0.6], [0.6, 0, 0.42], [0.2, 0.15, 0.4], [-0.25, 0.15, 0.4]]) { ctx.beginPath(); ctx.arc(x * s, y * s, r * s, 0, 7); ctx.fill(); }
   } });

@@ -23,6 +23,17 @@
 - **Caption**: putih, sans tebal, outline hitam + bayangan halus, rata tengah, ±70% tinggi layar, 1–2 kata, muncul dengan pop kecil.
 - **Efek**: partikel (debu, percikan, hujan), glow cahaya, guncangan kamera saat impact/kejutan.
 
+## Revisi karakter & lingkungan (referensi "RicksClips3000-14JT", 5 Des 2026)
+
+- **Kepala tidak bulat sempurna**: sedikit kotak membulat, pipi lebih lebar (default `headShape:'bean'`).
+- **Rambut padat** di setiap tokoh (bukan 3 helai): `short`, `side`, `pompadour` (tokoh licik/bos), `curly`, `long`,
+  dll. Warna rambut membedakan tokoh. Topi boleh menutup rambut.
+- **Tangan selalu menyentuh benda yang dipegang/diraih**: `hold 'both'` / `W.attach(...,{hand:'both'})` / `ch.reach`.
+- **Lingkungan Blender lebih semi-realistis & jenuh**: langit biru pekat, awan 3D, rumput & pohon bergumpal, bayangan
+  matahari tegas, kayu/logam bertekstur. Hindari palet pucat/abu kecuali adegan murung/badai.
+- **Wajah tidak boleh terpotong** oleh benda di samping/belakang karakter (engine menarik papan karakter ke kamera);
+  bila tetap terjadi, beri jarak benda ≥ 0.4 m dari karakter atau naikkan `boardPull`.
+
 ## Terjemahan ke engine (default skill)
 
 | Aspek | Default | API |

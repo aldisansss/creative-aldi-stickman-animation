@@ -24,6 +24,25 @@ export function createCharacter(opts = {}) {
     shadow: opts.shadow !== false,
     visible: opts.visible ?? true,
     extra: opts.extra || null,           // callback(ctx, joints, t) gambar tambahan
+    reaches: [],                         // target IK tangan (lihat ch.reach)
+    boardPull: opts.boardPull,           // (3D) jarak papan karakter ditarik ke arah kamera (meter); default 0.16×tinggi
+  };
+  /**
+   * Tangan MERAIH/MENYENTUH titik di dunia 3D (IK): pena di kertas, gagang pintu, tombol, benda di meja.
+   * [{ hand:'R'|'L'|'both', target:[x,y,z] | obj | id | {obj, offset} | (t)=>[x,y,z], from, to, blend:0.2, grip:0.12 }]
+   * Papan karakter otomatis ditarik ke kedalaman target agar tangan tampil DI DEPAN permukaan yang disentuh.
+   */
+  ch.reach = (list) => { ch.reaches.push(...list.map((r) => ({ blend: 0.2, ...r }))); return ch; };
+  ch.reachAt = (t) => {
+    const out = [];
+    for (const r of ch.reaches) {
+      const a = r.from ?? -1e9, b = r.to ?? 1e9;
+      if (t < a || t > b) continue;
+      const bl = Math.max(1e-3, r.blend);
+      const w = Math.min(1, r.from == null ? 1 : (t - a) / bl, r.to == null ? 1 : (b - t) / bl);
+      out.push({ ...r, w: getEase('inOutSine')(Math.max(0, w)) });
+    }
+    return out;
   };
 
   /** Jadwal pose: [{t, pose:'walk', blend:0.25, speed:1.6}] */
@@ -95,6 +114,7 @@ export function createCharacter(opts = {}) {
     scale: ch.scaleTrack ? ch.scaleTrack(t) : 1,
     visible: ch.visTrack ? ch.visTrack(t) : ch.visible,
     style: ch.style, seed: ch.seed, t, hold: ch.hold,
+    reach: ch.reaches.length ? ch.reachAt(t) : null,
   });
   return ch;
 }
