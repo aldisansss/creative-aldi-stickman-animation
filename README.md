@@ -58,6 +58,8 @@ membantu membuat naskah bila belum, lalu membuat video dan mengirim MP4-nya.
 | Rasio 9:16 / 16:9 / 1:1, 720p/1080p | ✅ diuji |
 | Cache, render ulang per adegan, resume | ✅ diuji |
 | Backend Three.js | ✅ diuji (three.js r170, Windows 11): `selftest --three` lulus + render nyata 1080p (video 58 dtk, 15 adegan) + QC |
+| Kecepatan render adegan berat | ✅ diuji: `sa.py perftest` (60 sprite dekat kamera + karakter close-up + tekstur beranimasi, 1080p) ≤ 2 dtk/frame |
+| Ketajaman (anti-buram) close-up | ✅ diuji: `sa.py sharptest` 6 kasus × 2 backend (karakter close-up & ekstrem, poster, sprite, dinding) — tepi ≤ 2.6 px @1080p |
 | Akurasi layer/occlusion (Three.js & Lite3D) | ✅ diuji: `sa.py layertest` 8 kasus × 2 backend + `sa.py layerfuzz` 400 adegan acak × 2 backend (raycast). Three.js 100%; Lite3D 100% kecuali dua benda padat saling menembus (batas painter, terdokumentasi) |
 
 ## Struktur repo

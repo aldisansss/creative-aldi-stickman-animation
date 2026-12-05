@@ -48,7 +48,9 @@ function splitPoly(poly, d, edges) {
   return [side(1), side(-1)];
 }
 
-const MAX_FACE = 0.5; // m — sisi datar lebih besar dipecah agar urutan painter lebih presisi
+const MAX_FACE = 0.5;         // m — sisi datar lebih besar dipecah agar urutan painter lebih presisi
+let G_FRAME = 0;              // penghitung render global (semua adegan Lite3D)
+const REG_OBJS = new Set();   // objek yang memegang kanvas wilayah tekstur
 
 function convexHull2(pts) { // [x,z]
   const p = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
@@ -85,8 +87,11 @@ export function createLite3D(canvas) {
   const shadowCanvas = document.createElement('canvas');
   const sctx = shadowCanvas.getContext('2d');
 
+  const REGION_BUDGET = 48e6; // piksel total kanvas wilayah per frame (≈190 MB) — di atas itu resolusi diturunkan
   function render(world, pose, t) {
     const W = canvas.width, H = canvas.height;
+    const frameNo = ++G_FRAME;
+    let regionPx = 0, animPx = 0;
     const env = world.env;
     const S = H / 1080; // skala garis relatif 1080p
     const { f, r, u } = cameraBasis(pose);
@@ -151,11 +156,21 @@ export function createLite3D(canvas) {
           const base = face.idx.map((i) => ({ c: cv[i], uv: o.mesh.uv ? o.mesh.uv[i] : null, w: wv[i] }));
           // sisi isi (bukan cangkang/decal/bertekstur) yang besar → pecah jadi grid ≤ MAX_FACE agar urutan gambar presisi
           let pieces = [{ poly: base, edges: base.map(() => true) }];
-          if (o.layer >= 1 && !o.decal && !o.texture && base.length === 4) {
+          const texQuad = !!(o.texture && o.mesh.uv && base.length === 4);
+          let tnu = 1, tnv = 1;
+          if (texQuad && base.every((q) => q.c[2] > NEAR)) {
+            // sisi bertekstur yang tampil besar di layar dipecah agar tiap potongan punya kanvas tajam (≤ ~1400 px)
+            const [A, B, , D] = base.map((q) => proj(q.c));
+            // dibulatkan ke 1/2/4/8/16 agar batas potongan STABIL antar frame (kanvas wilayah bisa dipakai ulang)
+            const p2 = (v) => Math.min(16, 2 ** Math.ceil(Math.log2(Math.max(1, v))));
+            tnu = p2(Math.hypot(B[0] - A[0], B[1] - A[1]) / 1400); tnv = p2(Math.hypot(D[0] - A[0], D[1] - A[1]) / 1400);
+          }
+          if ((o.layer >= 1 && !o.decal && !o.texture && base.length === 4) || tnu > 1 || tnv > 1) {
             const [A, B, C, D] = base;
-            const nu = Math.min(12, Math.ceil(v3.len(v3.sub(B.w, A.w)) / MAX_FACE)), nv = Math.min(12, Math.ceil(v3.len(v3.sub(D.w, A.w)) / MAX_FACE));
+            const nu = texQuad ? tnu : Math.min(12, Math.ceil(v3.len(v3.sub(B.w, A.w)) / MAX_FACE)), nv = texQuad ? tnv : Math.min(12, Math.ceil(v3.len(v3.sub(D.w, A.w)) / MAX_FACE));
             if (nu > 1 || nv > 1) {
-              const at = (u, v) => { const w = [0, 1, 2].map((k) => A.w[k] * (1 - u) * (1 - v) + B.w[k] * u * (1 - v) + C.w[k] * u * v + D.w[k] * (1 - u) * v); return { w, c: toCam(w), uv: null }; };
+              const bl = (a, b, c, d, u, v) => a * (1 - u) * (1 - v) + b * u * (1 - v) + c * u * v + d * (1 - u) * v;
+              const at = (u, v) => { const w = [0, 1, 2].map((k) => bl(A.w[k], B.w[k], C.w[k], D.w[k], u, v)); return { w, c: toCam(w), uv: A.uv ? [bl(A.uv[0], B.uv[0], C.uv[0], D.uv[0], u, v), bl(A.uv[1], B.uv[1], C.uv[1], D.uv[1], u, v)] : null }; };
               pieces = [];
               for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) {
                 const u0 = i / nu, u1 = (i + 1) / nu, v0 = j / nv, v1 = (j + 1) / nv;
@@ -277,16 +292,24 @@ export function createLite3D(canvas) {
       else if (it.kind === 'particles') drawParticles(it);
     }
     if (!shadowsDrawn) drawShadows();
+    // buang kanvas wilayah yang tidak dipakai beberapa frame terakhir — termasuk milik adegan lain (mencegah memori menumpuk)
+    for (const o of REG_OBJS) { for (const [k2, r] of o._reg) if (r.used < frameNo - 3) { r.c.width = r.c.height = 0; o._reg.delete(k2); } if (!o._reg.size) REG_OBJS.delete(o); }
 
     function drawFace(it) {
       const pts = it.poly.map((p) => proj(p.c));
       const o = it.o;
       ctx.globalAlpha = o.opacity ?? 1;
       if (o.texture && it.poly[0].uv) {
-        const tex = getTex(o, t);
-        const tw = tex.width, th = tex.height;
+        // kanvas WILAYAH (sebagian tekstur yang dipakai face ini) dengan resolusi sesuai ukuran tampil → tajam
+        const us = it.poly.map((p) => p.uv[0]), vs = it.poly.map((p) => p.uv[1]);
+        const u0 = Math.min(...us), u1 = Math.max(...us), v0 = Math.min(...vs), v1 = Math.max(...vs);
+        const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]);
+        const sb = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+        const reg = getRegion(o, t, u0, v0, u1, v1, sb);
+        const ru = Math.max(1e-6, u1 - u0), rv = Math.max(1e-6, v1 - v0), tw = reg.width / ru, th = reg.height / rv;
+        const tc = (p) => [(p.uv[0] - u0) * tw, (p.uv[1] - v0) * th];
         for (let i = 1; i < pts.length - 1; i++) {
-          drawTexTri(ctx, tex, pts[0], pts[i], pts[i + 1], [it.poly[0].uv[0] * tw, it.poly[0].uv[1] * th], [it.poly[i].uv[0] * tw, it.poly[i].uv[1] * th], [it.poly[i + 1].uv[0] * tw, it.poly[i + 1].uv[1] * th]);
+          drawTexTri(ctx, reg, pts[0], pts[i], pts[i + 1], tc(it.poly[0]), tc(it.poly[i]), tc(it.poly[i + 1]));
         }
         if (it.b < 0.999) { ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); ctx.closePath(); ctx.fillStyle = `rgba(0,0,0,${(1 - it.b) * 0.9})`; ctx.fill(); }
       } else {
@@ -307,8 +330,39 @@ export function createLite3D(canvas) {
       ctx.globalAlpha = 1;
     }
 
-    function getTex(o, t) {
+    // Wilayah tekstur [u0..u1]×[v0..v1] dalam kanvas sendiri. Ukuran = ukuran tampil di layar (sb px) — tidak pernah
+    // lebih kecil dari resolusi nominal (texRes) — maks 2048 px per sisi. Disimpan & hanya digambar ulang bila
+    // resolusi perlu naik/turun jauh atau tekstur beranimasi (texStatic:false).
+    function getRegion(o, t, u0, v0, u1, v1, sb) {
+      const nom = getTex(o, t, true);
+      const FW = nom.width, FH = nom.height;
+      const rw = Math.max(1e-6, u1 - u0) * FW, rh = Math.max(1e-6, v1 - v0) * FH;
+      let k = clamp((sb * 1.2) / Math.max(rw, rh), 1, 2048 / Math.max(rw, rh));
+      if (regionPx + rw * rh * k * k > REGION_BUDGET) k = Math.max(1, Math.sqrt(Math.max(0, REGION_BUDGET - regionPx) / (rw * rh)));
+      // tekstur beranimasi digambar ulang tiap frame → anggaran terpisah (8 juta px/frame)
+      if (!o.texStatic && animPx + rw * rh * k * k > 8e6) k = Math.max(1, Math.sqrt(Math.max(0, 8e6 - animPx) / (rw * rh)));
+      const cw = Math.max(8, Math.ceil(rw * k)), ch = Math.max(8, Math.ceil(rh * k));
+      o._reg = o._reg || new Map();
+      const key = `${u0.toFixed(4)},${v0.toFixed(4)},${u1.toFixed(4)},${v1.toFixed(4)}`;
+      let r = o._reg.get(key);
+      const resize = !r || cw > r.c.width * 1.1 || ch > r.c.height * 1.1 || (cw < r.c.width * 0.45 && ch < r.c.height * 0.45);
+      if (resize) { r = { c: document.createElement('canvas'), t: null }; r.c.width = cw; r.c.height = ch; o._reg.set(key, r); }
+      if (resize || (!o.texStatic && r.t !== t)) {
+        const x = r.c.getContext('2d');
+        x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, r.c.width, r.c.height);
+        const sx = r.c.width / rw, sy = r.c.height / rh;
+        x.setTransform(sx, 0, 0, sy, -u0 * FW * sx, -v0 * FH * sy);
+        o.texture(x, t, o, FW, FH);
+        x.setTransform(1, 0, 0, 1, 0, 0);
+        r.t = t;
+      }
+      r.used = frameNo; regionPx += r.c.width * r.c.height; if (!o.texStatic) animPx += r.c.width * r.c.height; REG_OBJS.add(o);
+      return r.c;
+    }
+
+    function getTex(o, t, sizeOnly = false) {
       if (!o._tex) { o._tex = document.createElement('canvas'); const [w, h] = o.params.size || [1, 1]; const ar = (o.shape === 'wall' ? Math.hypot(o.params.to[0] - o.params.from[0], o.params.to[1] - o.params.from[1]) / (o.params.h ?? 2.8) : w / h); o._tex.width = Math.round(o.texRes * Math.min(2, Math.max(0.5, ar))); o._tex.height = Math.round(o.texRes * Math.min(2, Math.max(0.5, 1 / ar))); o._texDrawn = false; }
+      if (sizeOnly) return o._tex; // hanya ukuran nominal (FW×FH) untuk getRegion
       if (!o._texDrawn || !o.texStatic) {
         const c = o._tex.getContext('2d');
         c.clearRect(0, 0, o._tex.width, o._tex.height);
@@ -398,5 +452,9 @@ export function createLite3D(canvas) {
 
     return { F, toCam, proj };
   }
-  return { render, ctx, canvas, kind: 'lite' };
+  // lepas kanvas wilayah tekstur milik objek dunia ini
+  function dispose(world) {
+    for (const o of (world ? world.objects : [])) if (o._reg) { for (const r of o._reg.values()) r.c.width = r.c.height = 0; o._reg.clear(); REG_OBJS.delete(o); }
+  }
+  return { render, dispose, ctx, canvas, kind: 'lite' };
 }

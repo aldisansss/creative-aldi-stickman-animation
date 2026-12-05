@@ -15,7 +15,7 @@ import { drawCaptions } from './caption/captions.js';
 const qs = new URLSearchParams(location.search);
 const PROJECT = (qs.get('project') || '/project/').replace(/\/?$/, '/');
 
-const state = { scenes: [], cfg: null, captions: null, words: [], main: null, mctx: null, three: null, threeErr: null };
+const state = { scenes: [], cfg: null, captions: null, words: [], main: null, mctx: null, three: null, threeErr: null, backendUsed: {} };
 
 async function loadJSON(url) { const r = await fetch(url, { cache: 'no-store' }); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.json(); }
 
@@ -81,6 +81,7 @@ async function buildScene(sc, cfg) {
     }
     if (!backend) backend = createLite3D(canvas);
     inst.backend = backend.kind;
+    inst.dispose = () => { if (backend.dispose) backend.dispose(world); };
     inst.render = (t) => {
       world.update(t);
       if (hooks.update) hooks.update(t);
@@ -174,7 +175,7 @@ window.__init = async (opts = {}) => {
 
 async function inst(i) {
   const e = state.scenes[i];
-  if (!e.inst) e.inst = await buildScene(e.sc, state.cfg);
+  if (!e.inst) { e.inst = await buildScene(e.sc, state.cfg); state.backendUsed[e.sc.id] = e.inst.backend; }
   return e.inst;
 }
 
@@ -184,6 +185,8 @@ window.__renderTime = async (t) => {
   const list = state.scenes;
   let i = list.findIndex((e) => t >= e.sc.start && t < e.sc.end);
   if (i < 0) i = t < list[0].sc.start ? 0 : list.length - 1;
+  // lepas adegan yang tidak dipakai (selain adegan ini & sebelumnya untuk transisi) agar memori/konteks WebGL tidak habis
+  list.forEach((e, j) => { if (e.inst && j !== i && j !== i - 1) { if (e.inst.dispose) e.inst.dispose(); e.inst = null; } });
   const cur = await inst(i);
   const tr = cur.sc.transition || { type: 'cut' };
   const local = t - cur.sc.start;

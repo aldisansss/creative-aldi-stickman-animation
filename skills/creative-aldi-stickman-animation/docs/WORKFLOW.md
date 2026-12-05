@@ -36,6 +36,7 @@ Lokasi `stickman_projects`: di folder kerja aktif (Claude Code: folder project u
 | `Tidak bisa meluncurkan Chromium` | Claude Code: `python -m playwright install chromium` (setelah izin user). Set `CHROME_PATH` ke Chrome/Edge yang terpasang. |
 | Log `[three] tidak tersedia` | Normal bila three.js belum diinstal → Lite3D dipakai. |
 | Objek menembus / urutan gambar salah | Pastikan skill versi terbaru (jalankan `sa.py layertest`). Jangan buat dua benda padat saling menembus (Lite3D), pakai `layer:0` untuk cangkang ruangan, `decal:true` untuk benda tempel, `bend` untuk tempelan di permukaan bulat, atau `depthBias` (+ = digambar lebih awal/di belakang). Cek dengan `stills --overview`. |
+| Gambar buram/pecah saat close-up | Pastikan skill versi terbaru (`sa.py sharptest` harus lulus). Tekstur kini mengikuti ukuran tampil; jangan menaikkan `texRes` berlebihan. |
 | Benda tempel (jendela/retakan/logo) melayang di badan pesawat/tong | Pakai `W.sprite({mode:'fixed', bend:{radius: R, axis:'x'}})` agar melengkung mengikuti silinder. |
 | Kamera menembus dinding | Kurangi `dist`, atau ubah `yaw` agar kamera tetap di dalam ruangan (lihat overview). |
 | `[at] kata tidak ditemukan` | Kata tidak ada di rentang adegan itu; cek `sa.py show` (tanda baca diabaikan, huruf kecil). |

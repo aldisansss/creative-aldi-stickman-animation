@@ -132,6 +132,18 @@ def run_selftest(work: Path, quick: bool = False, require_three: bool = False) -
             res["layer_cases"] = {be: {k: v.get("ok") for k, v in o.items()} for be, o in lt["backends"].items()}
             if not lt["ok"]:
                 res["errors"].append(f"layertest gagal: {res['layer_cases']} {lt['errors'][:2]}")
+            from sharptest import run_sharp
+            sh = run_sharp(work / "sharp", require_three=require_three)
+            res["sharp"] = sh["ok"]
+            res["sharp_cases"] = {be: {k: v["edge_px"] for k, v in o.items()} for be, o in sh["backends"].items()}
+            if not sh["ok"]:
+                res["errors"].append(f"sharptest (buram) gagal: {res['sharp_cases']}")
+            from perftest import run_perf
+            pf = run_perf(work / "perf", require_three=require_three)
+            res["perf"] = pf["ok"]
+            res["perf_sec_per_frame"] = {be: v["sec_per_frame"] for be, v in pf["backends"].items()}
+            if not pf["ok"]:
+                res["errors"].append(f"perftest (render terlalu lambat) gagal: {res['perf_sec_per_frame']}")
             from layerfuzz import run_fuzz
             fz = run_fuzz(work / "fuzz", n=40, seed=7, require_three=require_three)
             res["layer_fuzz"] = {be: f"{v['passed']}/{v['total']}" for be, v in fz["backends"].items()}
@@ -155,7 +167,7 @@ def main():
         with tempfile.TemporaryDirectory() as td:
             res = run_selftest(Path(td), require_three=a.three)
     print(json.dumps(res, indent=2))
-    ok = res["2d"] and res["lite3d"] and res["export_mp4"] and res["audio_sync"] and res.get("layers", True) and (res["three"] or not a.three)
+    ok = res["2d"] and res["lite3d"] and res["export_mp4"] and res["audio_sync"] and res.get("layers", True) and res.get("sharp", True) and res.get("perf", True) and (res["three"] or not a.three)
     sys.exit(0 if ok else 1)
 
 

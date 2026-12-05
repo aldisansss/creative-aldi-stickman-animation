@@ -137,7 +137,7 @@ def main():
                 state.setdefault("clips", {})[sc["id"]] = h
                 save_json(out_dir / "state.json", state)
                 clips.append(clip)
-            backends = page.evaluate("() => window.__state.scenes.filter(s=>s.inst).map(s=>[s.sc.id, s.inst.backend])")
+            backends = page.evaluate("() => Object.entries(window.__state.backendUsed || {})")
             browser.close()
         save_json(out_dir / "manifest.json", {"clips": [str(c) for c in clips], "fps": tl["fps"], "width": tl["width"], "height": tl["height"], "backends": dict(backends)})
         print(f"OK render selesai dalam {time.time() - t0:.0f}s → {out_dir / 'clips'} | backend: {dict(backends)}")

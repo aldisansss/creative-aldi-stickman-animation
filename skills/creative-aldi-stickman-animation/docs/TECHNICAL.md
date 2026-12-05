@@ -65,6 +65,32 @@ Kedua backend harus menghasilkan urutan tutup-menutup yang SAMA. Aturannya:
   Keduanya dijalankan oleh `selftest`. Bug layer baru → tambahkan kasus tetap di `tests/layertest.py`, atau perluas
   generator di `tests/layerfuzz.py`. Ulangi kasus gagal dengan `--seed` yang sama.
 
+## Ketajaman tekstur (anti-buram)
+Semua yang digambar lewat kanvas lalu ditempel ke 3D harus beresolusi sesuai UKURAN TAMPIL di layar, bukan tetap.
+Penyebab buram sebelumnya: karakter Three.js selalu 512×640 px → close-up diperbesar 4–5×; sprite 256 px; poster,
+dinding, lantai 256–512 px (juga di Lite3D).
+- **Three.js — karakter/sprite**: ukuran kanvas = tinggi tampil × 1.15 (dibulatkan 64 px, maks `MAXT` 4096, histeresis
+  agar tidak realokasi tiap frame). Close-up ekstrem (> 4096 px): hanya bagian papan yang terlihat di layar yang
+  digambar (crop via `texture.offset/repeat`).
+- **Three.js — mesh bertekstur**: permukaan datar (dinding, lantai, poster tanpa `bend`) dipecah jadi ubin (≤ 8×8, ±1 m+);
+  tiap ubin punya kanvas sendiri sesuai ukuran tampil (maks 2048). Permukaan melengkung: satu kanvas dinamis.
+  Anggaran total 40 juta texel — bila terlampaui semua ubin diturunkan merata. Anisotropic filtering aktif.
+- **Lite3D**: karakter & sprite billboard digambar vektor langsung (selalu tajam). Face bertekstur memakai kanvas
+  WILAYAH (bagian tekstur yang dipakai face itu) seukuran tampilnya; face yang tampil besar dipecah 1/2/4/8/16 bagian
+  (stabil antar frame). Kanvas yang tidak dipakai > 3 frame dibuang; anggaran 48 juta piksel per frame.
+- Fungsi `texture(ctx, t, o, W, H)` tetap menerima ukuran NOMINAL (dari `texRes`) — engine menskalakan konteks, jadi
+  gambar & ketebalan garis tidak berubah, hanya lebih tajam.
+- **Anggaran gambar-ulang per frame** (Three.js): karakter, sprite billboard & tekstur beranimasi digambar ulang tiap
+  frame; total dibatasi (`DYN_BUDGET` 14 jt px, `ANIM_BUDGET` 8 jt px, sprite maks 2048) — bila terlampaui semua
+  diturunkan merata. Tanpa ini, 50 awan billboard dekat kamera membuat render ±8 dtk/frame. Lite3D: tekstur
+  beranimasi dibatasi 8 jt px/frame.
+- **Uji**: `sa.py sharptest` (6 kasus close-up × 2 backend; lebar transisi tepi ≤ 2.6 px pada 1080p) dan
+  `sa.py perftest` (adegan stres 1080p; ≤ 2 dtk/frame), keduanya juga di `selftest`.
+- **Pelepasan adegan**: `runtime.js` hanya menyimpan adegan yang sedang tampil + adegan sebelumnya (untuk transisi).
+  Adegan lain di-`dispose()` (Three.js: tekstur, geometri, konteks WebGL; Lite3D: kanvas wilayah). Browser membatasi
+  ±16 konteks WebGL aktif — tanpa pelepasan, video dengan banyak adegan bisa menghasilkan frame hitam. Adegan yang
+  dibutuhkan lagi dibangun ulang (deterministik, hasil identik).
+
 ## Format data
 - `words.json`: `[{i, text, start, end, estimated?}]` (detik, global).
 - `captions.json`: `[{text, start, end, words:[i], hl?}]`.

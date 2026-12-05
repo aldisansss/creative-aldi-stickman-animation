@@ -5,6 +5,8 @@
   python sa.py selftest [--three]                 uji fondasi teknis lengkap (termasuk uji layer)
   python sa.py layertest [--three] [--keep DIR]    uji akurasi layer/occlusion (lantai, dinding, karakter, silinder)
   python sa.py layerfuzz [--n 60 --seed 1] [--three] [--keep DIR]   uji ACAK layer (raycast) berbagai kondisi
+  python sa.py sharptest [--three] [--keep DIR]    uji KETAJAMAN (anti-buram) close-up karakter/poster/dinding
+  python sa.py perftest [--three]                  uji KECEPATAN render adegan berat (cegah perlambatan drastis)
   python sa.py new <nama> --audio a.mp3 [--transcript t.json | --script naskah.txt] [--aspect 9:16 --res 1080p --fps 30 --root DIR]
   python sa.py words <project> --transcript t.json
   python sa.py align <project> --audio audio/narration.mp3 --script script.txt
@@ -52,6 +54,10 @@ def main():
     }
     if cmd == "selftest":
         sys.exit(subprocess.call([py, str(SKILL / "tests" / "selftest.py"), *rest]))
+    if cmd == "perftest":
+        sys.exit(subprocess.call([py, str(SKILL / "tests" / "perftest.py"), *rest]))
+    if cmd == "sharptest":
+        sys.exit(subprocess.call([py, str(SKILL / "tests" / "sharptest.py"), *rest]))
     if cmd == "layerfuzz":
         sys.exit(subprocess.call([py, str(SKILL / "tests" / "layerfuzz.py"), *rest]))
     if cmd == "layertest":
