@@ -172,6 +172,9 @@ Ikuti urutan ini. Buat task list agar progres terlihat.
    - **Tangan menyentuh benda di dunia** (menggambar di kertas, menekan tombol, memegang benda di meja) →
      `hero.reach([{hand, target, from, to}])` (IK). Jangan mengandalkan pose `carry`/`work`/`reach` saat karakter
      menghadap kamera: pose itu untuk tampak samping, tangannya akan jauh dari benda.
+   - **Wajah selalu menghadap depan** (gaya referensi, default `facing:'front'`): kamera boleh berputar, wajah & rambut
+     tidak berubah. Tampak belakang (tanpa mata/mulut) hanya saat karakter membelakangi kamera — cut, dan jarang.
+     Hindari tampak samping setengah wajah (`facing:'free'`) kecuali adegan benar-benar butuh.
    - **Karakter**: kepala default sudah tidak bulat sempurna & berambut padat. Beri tiap tokoh gaya/warna rambut
      berbeda (`hair:'short'|'side'|'pompadour'|'curly'|'long'|…`); jangan memakai `strands` (3 helai).
    - Cek tata letak dengan `sa.py stills <project> t --overview` sebelum render penuh.
