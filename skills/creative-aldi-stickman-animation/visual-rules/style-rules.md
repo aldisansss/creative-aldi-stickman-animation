@@ -34,6 +34,13 @@
 - **Wajah tidak boleh terpotong** oleh benda di samping/belakang karakter (engine menarik papan karakter ke kamera);
   bila tetap terjadi, beri jarak benda ≥ 0.4 m dari karakter atau naikkan `boardPull`.
 
+## Revisi benda & lingkungan (user, 6 Des 2026)
+
+- **Hanya karakter yang bergaya stickman.** Benda & lingkungan = **semi-realistis**: bentuk 3D padat, proporsi dan
+  detail benda nyata, material PBR (`mat`). Tanpa outline hitam tebal, tanpa gambar 2D datar.
+- Benda yang dipegang = group 3D (`S.props.hacksaw/hammer/wrench/shovel/phone/mug` atau rakitan sendiri) +
+  `W.attach(...)`; **bukan** `hero.hold`. Contoh salah yang dikoreksi user: gergaji digambar 2D bergaya stickman.
+
 ## Terjemahan ke engine (default skill)
 
 | Aspek | Default | API |

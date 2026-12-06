@@ -162,6 +162,14 @@ Agar hasil Blender benar-benar semi-realistis (bukan sekadar Three.js yang diren
 (`carpaint`, `chrome`, `metal`, `steel`, `glass`, `water`, `planks`, `asphalt`, `concrete`, …), `glow` pada bohlam/lampu,
 dan pakai prefab `car`, `lampPost`, `stringLights`, `tube`.
 
+> **ATURAN KERAS (dari user): HANYA karakter yang bergaya stickman.** Semua **benda & lingkungan** (alat, perabot,
+> kendaraan, rel, bangunan, benda yang dipegang) dibuat **semi-realistis**: bentuk padat 3D dari primitif/prefab dengan
+> proporsi & detail benda nyata (gagang, baut, gerigi, sambungan) + `mat` yang sesuai (`steel`, `wood`, `rubber`,
+> `paint`, `plastic`, `glass`, …). **Dilarang** menggambar benda bergaya stickman/kartun datar: tidak ada outline hitam
+> tebal, tidak ada bentuk 2D polos lewat `hero.hold`/`W.sprite` untuk benda.
+> Contoh salah: gergaji digambar 2D di tangan (`hero.hold` + garis tebal). Benar: `S.props.hacksaw(W)` +
+> `W.attach(gergaji, hero, { hand:'R' })`.
+
 **Jangan pernah mengklaim sebuah mode didukung kalau uji rendernya belum lolos.**
 
 Bila ada dependensi yang kurang:
@@ -202,9 +210,13 @@ Ikuti urutan ini. Buat task list agar progres terlihat.
    - Karakter berdiri di lantai/permukaan, tidak di dalam benda. Duduk: `pos` di tepi depan dudukan.
    - Tempelan (poster, jendela, kertas, retakan) = `W.sprite({mode:'fixed'})` dengan `decal: true, parent: <permukaan>`
      dan jarak 1–2 cm dari permukaan; di permukaan bulat tambahkan `bend`. Jangan pakai sprite billboard untuk tempelan.
-   - Sprite billboard hanya untuk benda "melayang" yang selalu menghadap kamera (awan, ikon, efek).
-   - **Benda yang dipegang WAJIB menempel ke tangan**: benda kecil → `hero.hold` (2D, digambar di tangan; bisa
-     `hand:'both'`, `from/to`); benda 3D/sprite → `W.attach(benda, hero, {hand, from, to})`. Dua tangan (`'both'`)
+   - Sprite billboard hanya untuk efek/ikon yang selalu menghadap kamera (awan, tanda tanya, keringat, percikan) —
+     **bukan untuk benda**.
+   - **Benda yang dipegang WAJIB benda 3D semi-realistis yang menempel ke tangan**: buat group 3D (prefab
+     `hacksaw`, `hammer`, `wrench`, `shovel`, `phone`, `mug`, atau rakit sendiri dari primitif + `mat`, titik asal =
+     titik genggam, ujung kerja ke +X) lalu `W.attach(benda, hero, {hand, from, to, rot})`. Benda 3D otomatis
+     menghadapkan sisi lebarnya ke kamera & mengikuti arah hadap karakter (`faceCamera`, default aktif).
+     `hero.hold` (gambar 2D di tangan) **dilarang untuk benda** di mode 3D — hanya untuk mode 2D. Dua tangan (`'both'`)
      = IK otomatis: kedua tangan di tepi benda, lengan bawah di depan & lengan atas di belakang benda. JANGAN menaruh benda di koordinat tetap
      "dekat tangan". Saat benda diletakkan/dilempar, akhiri `to` lalu buat benda baru di posisi jatuhnya.
    - **Tangan menyentuh benda di dunia** (menggambar di kertas, menekan tombol, memegang benda di meja) →
