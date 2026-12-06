@@ -51,7 +51,7 @@ Tanyakan apakah user sudah memiliki topik konten yang ingin dibuat.
 
 Jika sudah, minta user mengirimkan topiknya.
 
-Jika belum, berikan lima rekomendasi ide topik konten yang cocok dibuat menggunakan animasi stickman. Tunggu user memilih salah satu topik atau memberikan topiknya sendiri.
+Jika belum, berikan lima rekomendasi ide topik konten yang cocok dibuat menggunakan animasi stickman. **Setiap ide WAJIB berbentuk cerita tentang tokoh stickman** ("Seorang pria…"), dibuka dengan hook yang bikin penasaran dan ditutup plot twist — bukan pertanyaan/nasihat untuk penonton ("Kenapa Kamu…"). Bisa berupa fakta unik yang dibungkus cerita (jendela pesawat bulat, celah di rel kereta), perjalanan tokoh (pria yang selalu menunda pekerjaan sampai…), atau kejadian ekstrem dengan twist. Rumus, larangan & format: `visual-rules/script-rules.md` bagian *Rekomendasi topik*. Tunggu user memilih salah satu topik atau memberikan topiknya sendiri (topik mentah dari user diubah dulu ke bentuk cerita).
 
 Setelah topik ditentukan, buat naskah narasi yang sesuai dengan karakteristik konten animasi stickman (ikuti `visual-rules/script-rules.md`).
 
