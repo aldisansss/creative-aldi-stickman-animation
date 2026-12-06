@@ -130,7 +130,7 @@ python3 "$SKILL_DIR/scripts/sa.py" check --test     # uji render nyata semua eng
 python3 "$SKILL_DIR/scripts/sa.py" engine set <blender|three|lite|2d>   # kunci pilihan → .engine.json
 ```
 
-**Urutan pemilihan engine saat instalasi:**
+**Urutan pemilihan engine saat instalasi** (otomatis sesuai kemampuan komputer tiap user — tidak semua user harus Blender):
 
 0. **Claude Code / komputer user yang MUMPUNI → Blender Eevee (semi-realistis).**
    - `check --test` mencari Blender (≥ 4.2; PATH, `BLENDER_PATH`, lokasi instal umum) lalu menjalankan uji render Eevee nyata.
@@ -138,9 +138,10 @@ python3 "$SKILL_DIR/scripts/sa.py" engine set <blender|three|lite|2d>   # kunci 
    - Blender **belum terpasang** tetapi `hardware.hardware_ok` (GPU asli + RAM ≥ 8 GB) → **tawarkan** ke user, minta izin,
      instal hanya dari sumber resmi (https://www.blender.org/download/ · Windows `winget install --id BlenderFoundation.Blender -e`
      · macOS `brew install --cask blender` · Linux `snap install blender --classic`), lalu `check --test` lagi.
-   - Uji Blender gagal saat instalasi → perbaiki dulu / tanyakan ke user apakah mau memakai Three.js. Jangan memutuskan sendiri.
+     User menolak / instal gagal → lanjut ke Three.js.
+   - Blender ada tetapi uji gagal / terlalu lambat / GPU software → **kurang mumpuni** → Three.js (sampaikan alasannya: `note_blender`).
    - Render Blender lebih lama (±1–4 dtk/frame di GPU kelas RTX 3060, 720p normal). Beri tahu user perkiraan waktunya.
-1. **Komputer yang tidak bisa memakai Blender (dan user setuju) → Three.js.**
+1. **Claude Code / komputer yang kurang mumpuni untuk Blender → Three.js.**
    - Bila three.js **belum terpasang**: jelaskan ke user, minta persetujuan, lalu **coba instal** dari registry npm resmi
      (lihat daftar sumber di bawah), kemudian `check --test` lagi.
    - Lite3D hanya bila three.js tidak bisa diinstal / uji Three.js gagal, dan user sudah diberi tahu.

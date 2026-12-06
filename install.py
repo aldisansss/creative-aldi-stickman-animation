@@ -245,7 +245,7 @@ def main():
             say("  Blender terpasang.")
         else:
             say("  ! Blender tidak bisa dipasang otomatis di sistem ini. Unduh manual: https://www.blender.org/download/ "
-                "lalu jalankan ulang installer (atau tanyakan user apakah mau memakai Three.js: --engine three).")
+                "lalu jalankan ulang installer. Sementara itu engine 3D memakai Three.js.")
 
     say("\n[1] Menyalin skill…")
     dest_root.mkdir(parents=True, exist_ok=True)
