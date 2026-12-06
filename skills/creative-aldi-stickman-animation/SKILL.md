@@ -49,9 +49,11 @@ digabung jadi satu kalimat panjang), mis.:
 > Kamu sudah punya apa?
 >
 > 1. **Suara narasi + transkrip JSON** (timing per kata) → upload keduanya, aku langsung bikin videonya.
-> 2. **Suara narasi saja** → upload suaranya + naskahnya, timing aku perkirakan dari audio.
-> 3. **Topik saja** → kirim topiknya, aku langsung tulis naskahnya.
-> 4. **Belum punya apa-apa** → bilang "belum", aku kasih 5 ide cerita.
+> 2. **Topik** → kirim topiknya, aku langsung tulis naskahnya.
+> 3. **Belum punya** → bilang "belum", aku kasih 5 ide cerita.
+
+Cukup tiga opsi itu. Kasus "suara saja tanpa transkrip" tidak perlu ditawarkan; bila user mengunggahnya, tangani
+dengan bagian C.
 
 Lalu sesuaikan dengan jawabannya:
 
