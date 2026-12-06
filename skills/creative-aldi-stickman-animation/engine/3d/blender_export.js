@@ -167,7 +167,7 @@ export function createBlenderExport({ world, cam, hooks, W: SW, H: SH }) {
         // papan BAYANGAN di posisi asli (tidak terlihat kamera) → bayangan karakter tetap jatuh di tempat yang benar
         setK(`${id}_sh`, mul(T(...s.pos), mul(RY(ang), Sc(h * 0.8, h * k, 1))));
         const yaw = deg(s.yaw || 0), fw = [Math.sin(yaw), 0, Math.cos(yaw)];
-        const V = charView(-v3.dot(fw, f), v3.dot(fw, r));
+        const V = charView(-v3.dot(fw, f), v3.dot(fw, r), o.ch.facing);
         const FHc = quant((h * k * FPX) / depthOf([s.pos[0], s.pos[1] + h * 0.5, s.pos[2]]) * 1.15, 256, 3072), FWc = Math.round(FHc * 0.8);
         const sz = FHc * 0.94;
         const st2 = { ...s, ...V };
