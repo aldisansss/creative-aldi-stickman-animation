@@ -20,19 +20,22 @@ Rumus: **hook yang bikin penasaran → cerita yang mengalir → plot twist di uj
 - DILARANG: judul berbentuk "Kenapa Kamu…", "Apa yang Terjadi Kalau Kamu…", "Kebiasaan yang Bikin Kamu…", daftar tips,
   atau penjelasan tanpa tokoh & alur.
 
-Format saat memberi 5 rekomendasi — tiap ide 2 baris:
-```
-1. <Judul cerita singkat>
-   Hook: <kalimat pembuka cerita (tokoh + tindakan aneh)> → Twist: <apa yang terungkap di akhir, 1 kalimat>
-```
-Contoh:
-```
-1. Rel Kereta yang "Rusak"
-   Hook: Seorang pria sengaja menyisakan celah di setiap sambungan rel, dan mandornya marah besar.
-   → Twist: saat musim panas, rel memuai; tanpa celah itu rel akan melengkung dan kereta bisa anjlok.
-2. Tiga Hari Tanpa Tidur
-   Hook: Seorang pria tidak tidur tiga hari demi menjaga sesuatu di kamarnya. → Twist: …
-```
+Format saat memberi 5 rekomendasi — **teks biasa di dalam balasan chat (daftar bernomor), BUKAN Writing Block /
+blok kode / blok teks terpisah**. Writing Block hanya untuk NASKAH final. Tiap ide:
+- **Nomor + judul cerita singkat** (tebal),
+- baris berikutnya: **Hook:** kalimat pembuka cerita (tokoh + tindakan aneh),
+- baris berikutnya: **Twist:** apa yang terungkap di akhir (1 kalimat).
+
+Contoh tampilan (teks biasa):
+
+> **1. Rel Kereta yang "Rusak"**
+> Hook: Seorang pria sengaja menyisakan celah di setiap sambungan rel, dan mandornya marah besar.
+> Twist: saat musim panas rel memuai; tanpa celah itu rel melengkung dan kereta bisa anjlok.
+>
+> **2. Tiga Hari Tanpa Tidur**
+> Hook: Seorang pria tidak tidur tiga hari demi menjaga sesuatu di kamarnya.
+> Twist: …
+
 Bila user memberi topik mentah (mis. "menunda pekerjaan"), ubah dulu menjadi bentuk cerita seperti di atas sebelum
 menulis naskah. Campurkan jenis ide (fakta unik, perjalanan tokoh, kejadian ekstrem) dalam 5 rekomendasi; utamakan yang
 mudah divisualkan dengan beberapa lokasi.
@@ -58,6 +61,6 @@ mudah divisualkan dengan beberapa lokasi.
 - [ ] Jawaban baru terungkap di 20–30% akhir.
 - [ ] Setiap kalimat bisa digambar sebagai adegan stickman.
 - [ ] Durasi baca ±30–60 dtk (≈ 2.5–3 kata/detik).
-- [ ] Ditampilkan dalam Writing Block / blok teks terpisah agar mudah disalin.
+- [ ] NASKAH ditampilkan dalam Writing Block / blok teks terpisah agar mudah disalin (rekomendasi topik TIDAK).
 
 Setelah naskah final: minta user membuat suara narasi + transkrip JSON per kata (mis. dari layanan TTS/transkripsi yang menyediakan word timestamps), lalu menunggu file dikirim.
