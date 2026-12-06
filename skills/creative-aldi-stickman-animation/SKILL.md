@@ -43,9 +43,15 @@ Periksa dulu pesan aktivasi (dan file yang diunggah) sebelum bertanya:
 | Topik (tanpa suara) | **Tulis naskah** dari topik itu (diubah dulu ke bentuk cerita) — jangan tanya topik lagi. |
 | Tidak ada apa-apa (mis. hanya "Mulai") | Tanyakan SATU pertanyaan saja (di bawah). |
 
-Pertanyaan satu-satunya bila belum ada materi:
+Pertanyaan satu-satunya bila belum ada materi — tampilkan sebagai **daftar opsi** (satu opsi per baris, jangan
+digabung jadi satu kalimat panjang), mis.:
 
-> Kamu sudah punya file suara narasi + transkrip JSON (timing per kata)? Kalau sudah, upload aja. Kalau belum, bilang "belum" — atau langsung kirim topiknya kalau sudah ada.
+> Kamu sudah punya apa?
+>
+> 1. **Suara narasi + transkrip JSON** (timing per kata) → upload keduanya, aku langsung bikin videonya.
+> 2. **Suara narasi saja** → upload suaranya + naskahnya, timing aku perkirakan dari audio.
+> 3. **Topik saja** → kirim topiknya, aku langsung tulis naskahnya.
+> 4. **Belum punya apa-apa** → bilang "belum", aku kasih 5 ide cerita.
 
 Lalu sesuaikan dengan jawabannya:
 
