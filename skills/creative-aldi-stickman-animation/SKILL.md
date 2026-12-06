@@ -33,25 +33,43 @@ Dokumen pendukung (baca sesuai kebutuhan, jangan dimuat semua sekaligus):
 
 ## 1. Alur Interaksi Awal dengan User
 
-Ketika user mengaktifkan skill dan mengetik **Mulai**, jangan langsung membuat video. Tanyakan terlebih dahulu:
+**Prinsip: langsung kerjakan langkah berikutnya sesuai materi yang SUDAH dimiliki user — jangan bertanya dua kali.**
+Periksa dulu pesan aktivasi (dan file yang diunggah) sebelum bertanya:
 
-> Apakah kamu sudah punya file suara narasi dan transkrip JSON yang berisi timing setiap kata?
+| Yang sudah ada | Langsung lakukan |
+|---|---|
+| Suara + transkrip JSON | **Buat video** (bagian 2–3), tanpa konfirmasi. |
+| Suara saja (+ naskah) | Buat video dengan timing perkiraan (bagian C). |
+| Topik (tanpa suara) | **Tulis naskah** dari topik itu (diubah dulu ke bentuk cerita) — jangan tanya topik lagi. |
+| Tidak ada apa-apa (mis. hanya "Mulai") | Tanyakan SATU pertanyaan saja (di bawah). |
 
-Sesuaikan alur berikutnya berdasarkan jawaban user.
+Pertanyaan satu-satunya bila belum ada materi — tampilkan sebagai **daftar opsi** (satu opsi per baris, jangan
+digabung jadi satu kalimat panjang), mis.:
+
+> Kamu sudah punya apa?
+>
+> 1. **Suara narasi + transkrip JSON** (timing per kata) → upload keduanya, aku langsung bikin videonya.
+> 2. **Topik** → kirim topiknya, aku langsung tulis naskahnya.
+> 3. **Belum punya** → bilang "belum", aku kasih 5 ide cerita.
+
+Cukup tiga opsi itu. Kasus "suara saja tanpa transkrip" tidak perlu ditawarkan; bila user mengunggahnya, tangani
+dengan bagian C.
+
+Lalu sesuaikan dengan jawabannya:
 
 **A. Jika user sudah memiliki suara dan transkrip**
 
-Minta user mengunggah kedua file tersebut. Setelah file diterima, langsung lanjutkan ke proses pembuatan video.
+Minta user mengunggah kedua file tersebut (bila belum). Setelah file diterima, langsung lanjutkan ke proses pembuatan video.
 
 Jika file sudah diunggah bersamaan dengan pemanggilan skill, tidak perlu meminta user mengunggahnya kembali.
 
 **B. Jika user belum memiliki suara dan transkrip**
 
-Tanyakan apakah user sudah memiliki topik konten yang ingin dibuat.
+- Jawaban "belum" (tanpa topik) → **LANGSUNG beri lima rekomendasi topik** di balasan yang sama. JANGAN bertanya lagi
+  "sudah punya topik?" — di akhir daftar cukup satu kalimat: pilih nomornya atau kirim topikmu sendiri.
+- Jawaban berisi topik → **LANGSUNG tulis naskah** (topik mentah diubah dulu ke bentuk cerita).
 
-Jika sudah, minta user mengirimkan topiknya.
-
-Jika belum, berikan lima rekomendasi ide topik konten yang cocok dibuat menggunakan animasi stickman. **Setiap ide WAJIB berbentuk cerita tentang tokoh stickman** ("Seorang pria…"), dibuka dengan hook yang bikin penasaran dan ditutup plot twist — bukan pertanyaan/nasihat untuk penonton ("Kenapa Kamu…"). Bisa berupa fakta unik yang dibungkus cerita (jendela pesawat bulat, celah di rel kereta), perjalanan tokoh (pria yang selalu menunda pekerjaan sampai…), atau kejadian ekstrem dengan twist. Rumus, larangan & format: `visual-rules/script-rules.md` bagian *Rekomendasi topik*. Tampilkan rekomendasi sebagai **teks biasa** di balasan (daftar bernomor: judul, Hook, Twist) — **jangan** dimasukkan ke Writing Block/blok kode. Tunggu user memilih salah satu topik atau memberikan topiknya sendiri (topik mentah dari user diubah dulu ke bentuk cerita).
+Aturan rekomendasi topik: **Setiap ide WAJIB berbentuk cerita tentang tokoh stickman** ("Seorang pria…"), dibuka dengan hook yang bikin penasaran dan ditutup plot twist — bukan pertanyaan/nasihat untuk penonton ("Kenapa Kamu…"). Bisa berupa fakta unik yang dibungkus cerita (jendela pesawat bulat, celah di rel kereta), perjalanan tokoh (pria yang selalu menunda pekerjaan sampai…), atau kejadian ekstrem dengan twist. Rumus, larangan & format: `visual-rules/script-rules.md` bagian *Rekomendasi topik*. Tampilkan rekomendasi sebagai **teks biasa** di balasan (daftar bernomor: judul, Hook, Twist) — **jangan** dimasukkan ke Writing Block/blok kode. Tunggu user memilih salah satu nomor atau mengirim topiknya sendiri, lalu langsung tulis naskahnya.
 
 Setelah topik ditentukan, buat naskah narasi yang sesuai dengan karakteristik konten animasi stickman (ikuti `visual-rules/script-rules.md`).
 
