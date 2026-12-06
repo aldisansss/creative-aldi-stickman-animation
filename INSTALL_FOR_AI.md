@@ -11,6 +11,9 @@ Ikuti file ini bila user memberi link repo ini dan meminta skill diinstal
   Jangan memakai mirror tidak resmi, skrip pihak ketiga, atau file unduhan acak.
 - Utamakan instalasi di dalam folder skill (venv `.venv` & `node_modules` milik skill) agar konfigurasi sistem tidak terganggu.
 - Jangan menyatakan sebuah mode (3D Blender / 3D Three.js / 3D Lite / 2D) berfungsi sebelum self-test-nya lulus.
+- **Engine dipilih HANYA di proses instalasi ini** dan dikunci di `<skill>/.engine.json` (baris `Engine kunci` di
+  ringkasan installer; manual: `--engine blender|three|lite|2d` atau `sa.py engine set …`). Saat membuat video engine
+  **tidak boleh diganti tanpa izin eksplisit user**. Uji Blender gagal saat instalasi → tanyakan user sebelum memilih Three.js.
 - **Engine 3D di Claude Code: Blender Eevee dulu.** Selalu bahas Blender di rencana: bisa dipakai / perlu diinstal /
   tidak disarankan **beserta alasannya**. Baru setelah itu (bila Blender tidak bisa/ditolak) sarankan Three.js, lalu Lite3D.
 

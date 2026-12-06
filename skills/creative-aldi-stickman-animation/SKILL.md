@@ -97,40 +97,59 @@ Jika naskah sudah dibuat dalam percakapan sebelumnya, gunakan naskah tersebut ta
 
 Setelah suara dan naskah tersedia, lanjutkan proses pembuatan video meskipun user tidak memiliki transkrip JSON.
 
-Setelah materi yang dibutuhkan tersedia, **langsung lanjutkan proses pembuatan video tanpa meminta konfirmasi tambahan yang tidak diperlukan.** Gunakan default: 9:16, 1080p, 30 fps, mode 3D (engine sesuai urutan di bagian 2) — kecuali user meminta lain.
+Setelah materi yang dibutuhkan tersedia, **langsung lanjutkan proses pembuatan video tanpa meminta konfirmasi tambahan yang tidak diperlukan.** Gunakan default: 9:16, 1080p, 30 fps, mode 3D (engine yang terkunci saat instalasi, bagian 2) — kecuali user meminta lain.
 
 ---
 
-## 2. Cek Lingkungan & Dependensi (langkah 1 setiap sesi)
+## 2. Engine: dipilih SEKALI saat instalasi, DIKUNCI saat membuat video
+
+> **ATURAN KERAS (dari user):** pemilihan engine (Blender / Three.js / Lite3D / 2D) **hanya terjadi pada proses
+> instalasi**. Saat membuat video, engine yang sudah terkunci **DILARANG diganti** (termasuk turun ke Three.js/Lite3D)
+> **tanpa izin eksplisit user** — walau uji render gagal, Blender crash, atau render lambat.
+
+### 2a. Saat membuat video (setiap sesi) — langkah 1
 
 ```bash
-python3 "$SKILL_DIR/scripts/sa.py" check --test
+python3 "$SKILL_DIR/scripts/sa.py" engine          # tampilkan engine terkunci (.engine.json)
+python3 "$SKILL_DIR/scripts/sa.py" check           # cek alat (ffmpeg, playwright, …) TANPA memilih ulang engine
 ```
 
-Hasilnya memberi tahu lingkungan (`surface`), mode yang **terbukti** berjalan (`verified`), dan rekomendasi (`recommended`, `backend3d`).
+- Pakai engine dari `sa.py engine` (`sa.py new` otomatis mengisi `backend3d` dengan engine terkunci). Jangan
+  menjalankan `check --test` untuk memilih engine; hasil `check` saat membuat video **tidak pernah** mengubah engine.
+- Engine terkunci bermasalah saat membuat video (mis. Blender crash, uji gagal, error render):
+  1. Diagnosis & perbaiki di engine yang SAMA (baca log/crash, ulangi render, turunkan `blender.quality` ke `draft`,
+     ulang render adegan yang gagal, perbarui driver/aplikasi dengan izin user, dst.).
+  2. Bila tetap gagal → **laporkan ke user dan TANYA**. Ganti engine HANYA bila user mengizinkan secara eksplisit,
+     dan hanya untuk project itu (`"backend3d"` di `storyboard.json`), bukan mengubah kunci instalasi.
+- Belum ada `.engine.json` (skill belum pernah diinstal di mesin ini) → jalankan proses instalasi 2b dulu.
 
-**Urutan pemilihan engine (wajib):**
+### 2b. Saat instalasi (sekali per mesin, atau bila user meminta pilih ulang engine)
 
-0. **Claude Code / komputer user yang MUMPUNI → Blender Eevee (semi-realistis, default bila lolos uji).**
+```bash
+python3 "$SKILL_DIR/scripts/sa.py" check --test     # uji render nyata semua engine
+python3 "$SKILL_DIR/scripts/sa.py" engine set <blender|three|lite|2d>   # kunci pilihan → .engine.json
+```
+
+**Urutan pemilihan engine saat instalasi:**
+
+0. **Claude Code / komputer user yang MUMPUNI → Blender Eevee (semi-realistis).**
    - `check --test` mencari Blender (≥ 4.2; PATH, `BLENDER_PATH`, lokasi instal umum) lalu menjalankan uji render Eevee nyata.
-     Lolos (`blender.ok: true`, GPU asli, ≤ 6 dtk/frame uji 720p) → `"backend3d": "blender"`.
+     Lolos (`blender.ok: true`, GPU asli, ≤ 6 dtk/frame uji 720p) → kunci `blender`.
    - Blender **belum terpasang** tetapi `hardware.hardware_ok` (GPU asli + RAM ≥ 8 GB) → **tawarkan** ke user, minta izin,
      instal hanya dari sumber resmi (https://www.blender.org/download/ · Windows `winget install --id BlenderFoundation.Blender -e`
      · macOS `brew install --cask blender` · Linux `snap install blender --classic`), lalu `check --test` lagi.
-     User menolak / instal gagal → lanjut ke Three.js.
-   - Blender ada tetapi uji gagal / terlalu lambat / GPU software → **kurang mumpuni** → Three.js (sampaikan alasannya: `note_blender`).
+   - Uji Blender gagal saat instalasi → perbaiki dulu / tanyakan ke user apakah mau memakai Three.js. Jangan memutuskan sendiri.
    - Render Blender lebih lama (±1–4 dtk/frame di GPU kelas RTX 3060, 720p normal). Beri tahu user perkiraan waktunya.
-1. **Claude Code / komputer yang kurang mumpuni untuk Blender → Three.js.**
-   - Bila three.js **belum terpasang**: jangan langsung turun ke Lite3D. Jelaskan ke user, minta persetujuan, lalu **coba instal** dari registry npm resmi (lihat daftar sumber di bawah), kemudian jalankan `check --test` lagi.
-   - Turun ke **Lite3D hanya bila three.js tidak bisa diinstal** (tidak ada Node.js/npm dan tidak bisa dipasang, tidak ada internet, user menolak, instalasi gagal) **atau** uji render Three.js gagal.
-2. **Claude.ai chat (sandbox cloud) → Lite3D (default, TIDAK berubah).** Di sana tidak bisa menginstal software tambahan
-   (termasuk Blender), dan Lite3D tidak butuh WebGL/npm sehingga stabil & cepat. Jangan pernah memilih `blender` di Claude.ai.
-3. **2D hanya bila kedua mode 3D tidak bisa dipakai** (Three.js tidak bisa diinstal/gagal **dan** Lite3D gagal uji). Catatan: Lite3D tidak perlu diinstal — kebutuhannya sama dengan 2D (Chromium + Canvas), jadi kasus ini sangat jarang; biasanya berarti Chromium/Playwright sendiri bermasalah dan harus diperbaiki dulu.
+1. **Komputer yang tidak bisa memakai Blender (dan user setuju) → Three.js.**
+   - Bila three.js **belum terpasang**: jelaskan ke user, minta persetujuan, lalu **coba instal** dari registry npm resmi
+     (lihat daftar sumber di bawah), kemudian `check --test` lagi.
+   - Lite3D hanya bila three.js tidak bisa diinstal / uji Three.js gagal, dan user sudah diberi tahu.
+2. **Claude.ai chat (sandbox cloud) → Lite3D.** Di sana tidak bisa menginstal software tambahan (termasuk Blender), dan
+   Lite3D tidak butuh WebGL/npm. Jangan pernah memilih `blender` di Claude.ai. (Kunci otomatis `lite`.)
+3. **2D hanya bila semua mode 3D tidak bisa dipakai** (biasanya berarti Chromium/Playwright bermasalah dan harus diperbaiki dulu).
 
-Set di `storyboard.json`: `"backend3d": "blender"` (Blender Eevee), `"three"` (Three.js wajib), `"lite"` (Lite3D), atau `"mode": "2d"`.
-`sa.py new` otomatis mengisi `blender` bila `check --test` membuktikan Blender mumpuni, `three` bila Three.js terpasang,
-`lite` bila di Claude.ai chat / keduanya tidak bisa dipakai. Adegan yang SAMA berjalan di ketiga backend (API adegan identik),
-jadi engine bisa diganti kapan saja tanpa menulis ulang adegan.
+Nilai di `storyboard.json`: `"backend3d": "blender"` (Blender Eevee), `"three"` (Three.js wajib), `"lite"` (Lite3D),
+atau `"mode": "2d"`. API adegan identik di semua backend, tetapi **mengganti engine tetap butuh izin user**.
 
 **Mode Blender (semi-realistis)** — lingkungan PBR dengan tepi bevel, rumput 3D, ambient occlusion, bayangan lembut,
 bloom, depth of field & kabut; karakter tetap stickman 2D bergaris tegas (papan menghadap kamera). Detail di
@@ -163,7 +182,7 @@ Bila ada dependensi yang kurang:
 
 Ikuti urutan ini. Buat task list agar progres terlihat.
 
-1. **Cek software & dependensi** — `sa.py check --test` (bagian 2).
+1. **Cek engine terkunci & dependensi** — `sa.py engine` + `sa.py check` (bagian 2a). Jangan memilih ulang engine.
 2. **Analisis materi** — dengarkan durasi audio (ffprobe), baca transkrip/naskah, tonton referensi (ambil frame dengan ffmpeg lalu lihat), catat instruksi user. Pahami *makna* tiap kalimat & konteks cerita secara keseluruhan, bukan menerjemahkan kata per kata menjadi objek.
 3. **Susun timeline narasi**:
    ```bash
@@ -247,6 +266,8 @@ Render yang terhenti dapat dilanjutkan dengan menjalankan perintah yang sama (pr
 - Kamera tidak boleh diam total; jeda diam hanya sangat sebentar (`cam.hold`), handheld halus selalu aktif.
 - Jangan menyalin implementasi skill pihak lain.
 - Jangan mengklaim mode/fitur berjalan sebelum diuji (`check --test`, `stills`, QC).
+- **Jangan pernah mengganti engine (Blender → Three.js/Lite3D, dst.) saat membuat video tanpa izin eksplisit user.**
+  Engine dipilih hanya saat instalasi (`sa.py engine set`). Engine bermasalah → perbaiki di engine yang sama, lalu tanya user.
 - Layer/occlusion: susun benda sebagai bentuk padat di posisi sebenarnya (aturan di langkah 6) — jangan memalsukan
   urutan dengan `layer`/`depthBias`. Setelah mengubah engine: `sa.py selftest`.
 - Jangan membuat dua permukaan sejajar BERIMPIT (kaca menempel dinding, kotak di lantai dengan alas = lantai yang

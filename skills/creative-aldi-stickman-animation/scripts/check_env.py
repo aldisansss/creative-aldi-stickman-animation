@@ -92,7 +92,7 @@ def main():
                         ") tetapi Blender belum terpasang → TAWARKAN ke user (minta izin) instal dari sumber resmi: "
                         "https://www.blender.org/download/ (Windows: winget install --id BlenderFoundation.Blender -e; "
                         "macOS: brew install --cask blender; Linux: snap install blender --classic), lalu check --test lagi. "
-                        "Bila user menolak → lanjut Three.js.")
+                        "Bila user menolak → tanyakan engine lain yang diinginkan.")
         rep["blender_install"] = True
     if chat:
         rep["backend3d"] = "lite" if (not v or v.get("lite3d")) else None
@@ -123,6 +123,25 @@ def main():
         rep["note_test"] = "jalankan dengan --test untuk verifikasi nyata"
     if chat:
         rep["note"] = "Claude.ai chat: tidak bisa instal paket tambahan — gunakan yang tersedia (Lite3D)."
+    # ---- Engine TERKUNCI (dipilih saat instalasi) menang atas hasil uji sesi ini ----
+    from common import locked_engine
+    locked = locked_engine()
+    if locked:
+        rep["engine_suggested_by_test"] = rep.get("backend3d")
+        rep["engine_locked"] = locked
+        rep["backend3d"] = locked if locked != "2d" else None
+        if locked == "2d":
+            rep["mode"] = "2d"
+        rep["recommended"] = (f"Pakai engine TERKUNCI '{locked}' (dipilih saat instalasi). DILARANG mengganti engine "
+                              "tanpa izin eksplisit user.")
+        if locked == "blender" and bl and bl.get("tested") and not bl.get("ok"):
+            rep["note_blender"] = ("Uji Blender sesi ini gagal: " + str(bl.get("reason")) + " → JANGAN pindah ke Three.js/Lite3D. "
+                                   "Diagnosis & perbaiki di Blender (ulang uji/render, quality draft, cek driver GPU); "
+                                   "bila tetap gagal, laporkan ke user dan TANYA sebelum mengganti engine.")
+    else:
+        rep["engine_locked"] = None
+        rep["note_engine"] = ("Engine belum dikunci → ini proses INSTALASI: pilih engine sesuai SKILL.md 2b lalu "
+                              "`sa.py engine set <engine>`.")
     print(json.dumps(rep, indent=2, ensure_ascii=False))
 
 

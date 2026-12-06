@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Creative Aldi Stickman Animation — satu pintu untuk semua perintah.
 
-  python sa.py check [--test]                     cek lingkungan (+ uji render nyata)
+  python sa.py engine [set blender|three|lite|2d]  tampilkan / KUNCI engine (pilih HANYA saat instalasi)
+  python sa.py check [--test]                     cek lingkungan (+ uji render nyata; tidak mengubah engine terkunci)
   python sa.py blender [--test]                   deteksi Blender + uji render Eevee (kelayakan mode semi-realistis)
   python sa.py selftest [--three]                 uji fondasi teknis lengkap (termasuk uji layer)
   python sa.py layertest [--three] [--keep DIR]    uji akurasi layer/occlusion (lantai, dinding, karakter, silinder)
@@ -52,7 +53,7 @@ def main():
     cmd, rest = sys.argv[1], sys.argv[2:]
     py = sys.executable
     table = {
-        "check": ["check_env.py"], "new": ["new_project.py"], "words": ["timeline.py", "words"],
+        "check": ["check_env.py"], "engine": ["engine_lock.py"], "new": ["new_project.py"], "words": ["timeline.py", "words"],
         "captions": ["timeline.py", "captions"], "show": ["timeline.py", "show"], "build": ["timeline.py", "build"],
         "align": ["audio_align.py"], "blender": ["blender_bridge.py"], "render": ["render.py"], "encode": ["encode.py"], "qc": ["qc.py"], "make": ["make_video.py"],
     }

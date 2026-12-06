@@ -39,7 +39,7 @@
 | Aspek | Default | API |
 |---|---|---|
 | Rasio/res/fps | 9:16, 1080p, 30 fps | `storyboard.json` |
-| Mode | 3D: Blender Eevee semi-realistis (Claude Code, komputer mumpuni) → Three.js → Lite3D (Claude.ai chat / tidak bisa instal) → 2D bila semua tidak bisa | `backend3d` |
+| Mode | Engine TERKUNCI saat instalasi (`sa.py engine`): Blender Eevee (komputer mumpuni) / Three.js / Lite3D (Claude.ai chat) / 2D. Dilarang diganti saat membuat video tanpa izin user | `backend3d` |
 | Durasi adegan | 2–6 dtk (mengikuti kalimat) | `startWord`/`startAt` |
 | Shot per adegan | 3–5 key kamera, minimal 1 arc + 1 zoom-in | `cam.shot` / `cam.hold` |
 | Hold | 0.2–0.5 dtk | `cam.hold(t, 0.3)` |
