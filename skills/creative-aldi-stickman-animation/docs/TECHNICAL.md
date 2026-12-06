@@ -183,3 +183,12 @@ dikoreksi `groundPose()` agar telapak terendah tetap di tanah. Uji: `sa.py gaitt
   kotak kaca yang berimpit dengan dinding saling berebut kedalaman (z-fighting) dan berkedip antar frame. Sekarang dua
   sisi hanya bila `doubleSided`. `blender_bridge` juga menyalin `blender_render.py` ke folder kerja pendek bila path skill
   > 200 karakter (Windows).
+
+## Revisi Des 2026 (3): wajah selalu depan (gaya referensi)
+
+Pengamatan user pada video referensi: wajah hampir selalu menghadap depan & rambut tidak bergerak walau kamera pindah
+angle; tampak belakang jarang dan berupa CUT (saat karakter menengok ke belakang); tampak samping setengah wajah
+hampir tidak ada. Transisi bertahap revisi (2) justru membuat mata tampak perlahan setengah hilang.
+→ `charView(front, side, mode)`: mode default `'front'` = `turn 0`, tampak belakang bila `front < -0.58` (cut);
+mode `'free'` = perilaku bertahap revisi (2). `ch.facing` (controller) memilih mode; dipakai semua backend.
+Uji: `holdtest` → `view_front` (kamera ±110°: selisih piksel kepala < 0.3%) & `view_smooth` (mode free).

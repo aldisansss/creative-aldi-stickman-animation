@@ -551,17 +551,20 @@ export function solveArm(sx, sy, tgt, l1, l2, side) {
 }
 
 /**
- * Arah hadap karakter relatif kamera → parameter gambar yang KONTINU (tanpa lompatan).
- * front = cos sudut antara arah hadap & arah ke kamera, side = komponen ke kanan layar.
- * - turn  : 0 menghadap kamera … 1 profil (tetap 1 saat mulai membelakangi)
- * - backK : 0..1 seberapa jauh membelakangi kamera (0 = profil atau lebih depan, 1 = membelakangi penuh)
- *           → fitur wajah memudar & rambut menutup kepala SECARA BERTAHAP (dulu langsung berganti di front < -0.3
- *             sehingga rambut tiba-tiba "menutupi muka").
- * - view  : 'back' hanya bila hampir membelakangi penuh (gambar belakang ≈ gambar depan dengan back=1).
- * - flip  : arah kiri/kanan. Fitur yang tidak simetris (belahan rambut, bayangan, lencana) dikompensasi di drawStickman
- *           sehingga pergantian flip di sekitar posisi menghadap kamera tidak membuat rambut "lompat".
+ * Arah hadap karakter relatif kamera → parameter gambar.
+ * front = cos sudut antara arah hadap karakter & arah ke kamera, side = komponen ke kanan layar.
+ *
+ * mode 'front' (DEFAULT, gaya referensi): wajah & badan SELALU digambar menghadap depan (turn 0) — kamera boleh
+ *   berpindah angle, wajah dan rambut tidak bergerak/terpotong. Hanya bila karakter benar-benar MEMBELAKANGI kamera
+ *   (sudut > ~125°, front < -0.58) gambar langsung berganti (cut) ke tampak belakang tanpa mata & mulut.
+ *   flip (kiri/kanan) hanya memengaruhi arah pose (menunjuk, melangkah); detail asimetris dikompensasi di drawStickman.
+ * mode 'free': menoleh bertahap mengikuti kamera (profil, 3/4 belakang) — untuk adegan yang memang butuh tampak samping.
  */
-export function charView(front, side) {
+export function charView(front, side, mode = 'front') {
+  if (mode !== 'free') {
+    const back = front < -0.58;
+    return { turn: 0, backK: 0, flip: side < 0, view: back ? 'back' : 'front' };
+  }
   const phi = Math.atan2(Math.abs(side), front); // 0 depan … π/2 profil … π belakang
   const back = phi <= Math.PI / 2 ? 0 : Math.min(1, (phi - Math.PI / 2) / (Math.PI / 2 * 0.9));
   const t0 = Math.min(1, Math.abs(side) * 1.1);
