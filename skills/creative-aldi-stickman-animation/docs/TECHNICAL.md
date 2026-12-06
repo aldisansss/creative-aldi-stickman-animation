@@ -38,7 +38,7 @@ naskah + audio ─(audio_align.py)──────► words.json              
 
 ## Three.js
 - Dicari di: `engine/vendor/three.module.js` → `<skill>/node_modules/three/build/three.module.js` → `./node_modules/...`.
-- Server render memetakan `/vendor/*` ke folder file tersebut. `backend3d:"three"` gagal keras bila three.js tidak ada (agar AI sadar & mencoba instal); `"auto"` diam-diam turun ke Lite3D.
+- Server render memetakan `/vendor/*` ke folder file tersebut. `backend3d:"three"` gagal keras bila three.js tidak ada (agar AI sadar & mencoba instal); `"auto"` diam-diam turun ke Lite3D — karena itu storyboard tanpa `backend3d` kini memakai engine TERKUNCI (`.engine.json`, dipilih saat instalasi), bukan `auto`.
 - Status: backend Three.js diuji oleh `tests/selftest.py --three` (installer & GitHub Actions). Lite3D diuji di semua lingkungan.
 
 ## Urutan layer & occlusion (wajib dijaga)

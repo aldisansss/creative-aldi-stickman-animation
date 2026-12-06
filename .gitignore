@@ -7,6 +7,7 @@ skills/creative-aldi-stickman-animation/engine/vendor/THREE_LICENSE.txt
 stickman_projects/
 selftest-output/
 skills/creative-aldi-stickman-animation/.blender_probe.json
+skills/creative-aldi-stickman-animation/.engine.json
 # frame/video referensi user tidak pernah di-commit (hanya catatan analisis teks)
 skills/creative-aldi-stickman-animation/visual-references/frames/
 skills/creative-aldi-stickman-animation/visual-references/**/*.mp4

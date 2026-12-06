@@ -49,8 +49,8 @@ Lokasi `stickman_projects`: di folder kerja aktif (Claude Code: folder project u
 | Gejala | Solusi |
 |---|---|
 | `Tidak bisa meluncurkan Chromium` | Claude Code: `python -m playwright install chromium` (setelah izin user). Set `CHROME_PATH` ke Chrome/Edge yang terpasang. |
-| Log `[three] tidak tersedia` | Normal bila three.js belum diinstal → Lite3D dipakai. |
-| `backend3d 'blender' dipilih tetapi Blender tidak ditemukan` | Instal Blender ≥ 4.2 dari blender.org atau set `BLENDER_PATH`, lalu `check --test`; atau ganti `backend3d` ke `three`. |
+| Log `[three] tidak tersedia` | three.js belum diinstal. Bila engine terkunci = `three`, instal (dengan izin user); jangan turun ke Lite3D tanpa izin. |
+| `backend3d 'blender' dipilih tetapi Blender tidak ditemukan` | Instal Blender ≥ 4.2 dari blender.org atau set `BLENDER_PATH`, lalu `check --test`. **Jangan** mengganti `backend3d` ke engine lain tanpa izin eksplisit user. |
 | `Frame Blender belum ada` | Render lewat `sa.py stills/render/make` (bukan `preview`) — script itu yang menjalankan Blender dulu. |
 | Render Blender terlalu lama | `"blender": {"quality": "draft"}` di storyboard untuk draf, `--res 720p`, atau kurangi `grass.density`. |
 | Hasil Blender perlu dicek detail | `SA_BLENDER_KEEP=1` menyimpan `render/blender/<WxH>/<adegan>/_work/dump.json`; jalankan ulang Blender dengan `SA_BLENDER_OPTS='{"sun":5}'` untuk mencoba opsi. |
@@ -62,3 +62,11 @@ Lokasi `stickman_projects`: di folder kerja aktif (Claude Code: folder project u
 | QC: `layar beku` | Tambah gerak kamera/karakter (handheld minimal, hold ≤ 0.5 dtk). |
 | QC: durasi tidak cocok | Jalankan `sa.py build` ulang setelah mengganti audio. |
 | Render lambat | Gunakan `--res 720p` untuk draft; kurangi partikel/tekstur dinamis. |
+
+## Engine terkunci (aturan user)
+- Engine dipilih SEKALI saat instalasi (`install.py` / `sa.py engine set …`) dan disimpan di `<skill>/.engine.json`.
+- Saat membuat video: `sa.py engine` untuk melihatnya; `sa.py new` otomatis memakainya; `sa.py check` tidak mengubahnya.
+- Engine gagal/crash saat membuat video (mis. Blender `EXCEPTION_ACCESS_VIOLATION`) → diagnosis & ulangi di engine
+  yang sama (ulang uji/render, `blender.quality: draft`, render ulang adegan, perbarui driver dengan izin user).
+  Tetap gagal → laporkan & TANYA user. **Dilarang pindah ke Three.js/Lite3D tanpa izin eksplisit.**
+

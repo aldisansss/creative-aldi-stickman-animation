@@ -34,12 +34,19 @@
 - **Wajah tidak boleh terpotong** oleh benda di samping/belakang karakter (engine menarik papan karakter ke kamera);
   bila tetap terjadi, beri jarak benda ≥ 0.4 m dari karakter atau naikkan `boardPull`.
 
+## Revisi benda & lingkungan (user, 6 Des 2026)
+
+- **Hanya karakter yang bergaya stickman.** Benda & lingkungan = **semi-realistis**: bentuk 3D padat, proporsi dan
+  detail benda nyata, material PBR (`mat`). Tanpa outline hitam tebal, tanpa gambar 2D datar.
+- Benda yang dipegang = group 3D (`S.props.hacksaw/hammer/wrench/shovel/phone/mug` atau rakitan sendiri) +
+  `W.attach(...)`; **bukan** `hero.hold`. Contoh salah yang dikoreksi user: gergaji digambar 2D bergaya stickman.
+
 ## Terjemahan ke engine (default skill)
 
 | Aspek | Default | API |
 |---|---|---|
 | Rasio/res/fps | 9:16, 1080p, 30 fps | `storyboard.json` |
-| Mode | 3D: Blender Eevee semi-realistis (Claude Code, komputer mumpuni) → Three.js → Lite3D (Claude.ai chat / tidak bisa instal) → 2D bila semua tidak bisa | `backend3d` |
+| Mode | Engine TERKUNCI saat instalasi (`sa.py engine`): Blender Eevee (komputer mumpuni) / Three.js / Lite3D (Claude.ai chat) / 2D. Dilarang diganti saat membuat video tanpa izin user | `backend3d` |
 | Durasi adegan | 2–6 dtk (mengikuti kalimat) | `startWord`/`startAt` |
 | Shot per adegan | 3–5 key kamera, minimal 1 arc + 1 zoom-in | `cam.shot` / `cam.hold` |
 | Hold | 0.2–0.5 dtk | `cam.hold(t, 0.3)` |

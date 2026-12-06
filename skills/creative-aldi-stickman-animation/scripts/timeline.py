@@ -26,6 +26,16 @@ PUNCT_END = re.compile(r"[.!?…]+[\"')\]]*$")
 PUNCT_SOFT = re.compile(r"[,;:—–-]+[\"')\]]*$")
 
 
+
+def _locked_or_auto():
+    """storyboard tanpa backend3d → engine yang dikunci saat instalasi (bukan turun diam-diam)."""
+    try:
+        from common import locked_engine
+        e = locked_engine()
+        return e if e and e != "2d" else "auto"
+    except Exception:
+        return "auto"
+
 def _wtxt(w):
     return (w.get("text") or w.get("word") or "").strip()
 
@@ -157,7 +167,7 @@ def build_timeline(project: Path) -> dict:
         "width": w, "height": h, "duration": total_frames / fps, "totalFrames": total_frames,
         "audio": audio, "words": "words.json" if words else None, "captions": "captions.json" if (project / "captions.json").exists() else None,
         "captionStyle": sb.get("captionStyle", {}), "grade": sb.get("grade"),
-        "backend3d": sb.get("backend3d", "auto"), "timingSource": sb.get("timingSource", "transcript"),
+        "backend3d": sb.get("backend3d") or _locked_or_auto(), "timingSource": sb.get("timingSource", "transcript"),
         "scenes": scenes,
     }
     save_json(project / "timeline.json", tl)

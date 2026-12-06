@@ -106,7 +106,9 @@ async () => {
     const nb = Math.max((v[i - 1] + v[i + 1]) / 2, 2);
     if (v[i] > 2 * nb && v[i] - nb > 3) spike = spike || { hair, ang: -42 + 3 * i, step: v[i], neighbors: nb };
   }
-  out.view_smooth = { max_step: +vmax.toFixed(4), at: vworst, spike, ok: !spike && vmax < 0.13 };
+  // batas 0.2: wajah kini selalu DUA mata penuh (turn kepala = 0), jadi saat memudar menuju tampak belakang lebih
+  // banyak piksel berubah per langkah 3° dibanding dulu (satu mata profil). Lonjakan tetap dilarang (spike).
+  out.view_smooth = { max_step: +vmax.toFixed(4), at: vworst, spike, ok: !spike && vmax < 0.2 };
   // view_front: mode default → wajah & rambut identik di semua sudut depan; belakang = cut
   let fmax = 0, fat = null;
   for (const hair of ['side', 'pompadour']) {

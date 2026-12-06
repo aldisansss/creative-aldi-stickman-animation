@@ -243,7 +243,10 @@ export function createWorld(opts = {}) {
    * 'both' = benda di depan dada/perut dan KEDUA tangan di-IK ke sisi kiri-kanan benda (selalu terlihat memegang).
    */
   W.attachments = [];
-  W.attach = (obj, ch, opts = {}) => { obj = W.get(obj); W.attachments.push({ obj, ch, hand: opts.hand || 'R', offset: opts.offset || [0, 0, 0], from: opts.from, to: opts.to, grip: opts.grip, at: opts.at }); return obj; };
+  // Benda 3D (group/mesh) yang dipegang: rot = rotasi dasar [rx, ry, rz]; faceCamera (default true untuk benda 3D) =
+  // bidang XY lokal benda selalu menghadap kamera (sumbu +X lokal = arah depan karakter di layar), sehingga alat
+  // (gergaji, palu, kunci) terlihat utuh dari samping & tetap padat 3D dengan material semi-realistis.
+  W.attach = (obj, ch, opts = {}) => { obj = W.get(obj); W.attachments.push({ obj, ch, hand: opts.hand || 'R', offset: opts.offset || [0, 0, 0], from: opts.from, to: opts.to, grip: opts.grip, at: opts.at, rot: opts.rot || (obj && obj.rot ? [...obj.rot] : [0, 0, 0]), faceCamera: opts.faceCamera ?? (obj && obj.type !== 'sprite') }); return obj; };
 
   const targetPos = (tg, t) => {
     if (typeof tg === 'function') return tg(t);
@@ -356,6 +359,12 @@ export function createWorld(opts = {}) {
         const wp = boardWorld(B, hp, h);
         // sedikit di depan papan (ke arah kamera) agar benda tampil DI tangan, bukan di belakangnya
         a.obj.pos = [wp[0] + B.nb[0] * 0.05 * h * B.m + a.offset[0], wp[1] + a.offset[1], wp[2] + B.nb[2] * 0.05 * h * B.m + a.offset[2]];
+        if (a.faceCamera) { // benda 3D: hadapkan sisi lebarnya ke kamera, ujung menunjuk ke arah hadap karakter di layar
+          const camYaw = Math.atan2(-f[0], -f[2]) * 180 / Math.PI;
+          const side = Math.sin(yaw) * r[0] + Math.cos(yaw) * r[2];   // + = karakter menghadap kanan layar
+          const mir = (flip || side < -0.05) ? 180 : 0;
+          a.obj.rot = [a.rot[0], camYaw + a.rot[1] + mir, mir ? -a.rot[2] : a.rot[2]];
+        }
       }
     }
   };
