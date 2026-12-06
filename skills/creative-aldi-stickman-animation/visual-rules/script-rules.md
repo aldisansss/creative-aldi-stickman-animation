@@ -2,6 +2,41 @@
 
 Pola dari 5 naskah referensi (Rick's Clips) + catatan Aldi.
 
+## Rekomendasi topik (WAJIB berbentuk cerita)
+
+Topik = **cerita tentang seorang tokoh stickman**, bukan pertanyaan/nasihat untuk penonton.
+Rumus: **hook yang bikin penasaran → cerita yang mengalir → plot twist di ujung yang menjawab hook.**
+
+- Tokohnya orang ketiga: "Seorang pria…", "Seorang pegawai…", "Seorang insinyur…", "Seorang ibu…".
+- Hook = tindakan/kejadian aneh yang memancing "kenapa?" (sering diremehkan/ditertawakan orang lain di cerita).
+- Plot twist = pengungkapan di akhir: fakta unik, alasan tersembunyi, atau balikan nasib. Boleh tersirat.
+- Sumber ide yang bagus:
+  1. **Fakta unik dunia nyata dibungkus cerita**: alasan di balik desain/benda sehari-hari (jendela pesawat bulat →
+     "seorang pria menggambar pesawat berjendela bulat dan ditertawakan bosnya"; celah di rel kereta → "seorang pria
+     sengaja membuat rel kereta bercelah dan semua orang mengira dia ceroboh").
+  2. **Masalah sehari-hari jadi perjalanan tokoh**: menunda pekerjaan → "seorang pria yang selalu menunda pekerjaan,
+     sampai suatu hari …, lalu bagaimana dia bisa kembali fokus".
+  3. **Kejadian ekstrem dengan plot twist**: "seorang pria tidak tidur 3 hari … ternyata …".
+- DILARANG: judul berbentuk "Kenapa Kamu…", "Apa yang Terjadi Kalau Kamu…", "Kebiasaan yang Bikin Kamu…", daftar tips,
+  atau penjelasan tanpa tokoh & alur.
+
+Format saat memberi 5 rekomendasi — tiap ide 2 baris:
+```
+1. <Judul cerita singkat>
+   Hook: <kalimat pembuka cerita (tokoh + tindakan aneh)> → Twist: <apa yang terungkap di akhir, 1 kalimat>
+```
+Contoh:
+```
+1. Rel Kereta yang "Rusak"
+   Hook: Seorang pria sengaja menyisakan celah di setiap sambungan rel, dan mandornya marah besar.
+   → Twist: saat musim panas, rel memuai; tanpa celah itu rel akan melengkung dan kereta bisa anjlok.
+2. Tiga Hari Tanpa Tidur
+   Hook: Seorang pria tidak tidur tiga hari demi menjaga sesuatu di kamarnya. → Twist: …
+```
+Bila user memberi topik mentah (mis. "menunda pekerjaan"), ubah dulu menjadi bentuk cerita seperti di atas sebelum
+menulis naskah. Campurkan jenis ide (fakta unik, perjalanan tokoh, kejadian ekstrem) dalam 5 rekomendasi; utamakan yang
+mudah divisualkan dengan beberapa lokasi.
+
 ## Struktur (30–60 dtk, ±90–170 kata)
 1. **Hook (kalimat 1, ≤ 5 dtk)** — langsung masuk ke tindakan aneh/mengejutkan yang memunculkan pertanyaan "kenapa?".
    - Contoh pola: "He scanned a winning ticket and said 'Sorry, not a winner.'" · "A man snuck into a house every night and moved everything one inch to the left."
