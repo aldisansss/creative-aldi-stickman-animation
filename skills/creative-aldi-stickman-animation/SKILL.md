@@ -224,7 +224,8 @@ Ikuti urutan ini. Buat task list agar progres terlihat.
      menghadap kamera: pose itu untuk tampak samping, tangannya akan jauh dari benda.
    - **Wajah selalu menghadap depan** (gaya referensi, default `facing:'front'`): kamera boleh berputar, wajah & rambut
      tidak berubah. Tampak belakang (tanpa mata/mulut) hanya saat karakter membelakangi kamera — cut, dan jarang.
-     Hindari tampak samping setengah wajah (`facing:'free'`) kecuali adegan benar-benar butuh.
+     **Tubuh boleh tampak samping** (`facing:'free'`: badan, lengan & langkah menyamping), tetapi **wajah tetap
+     penuh dua mata** — engine selalu menggambar wajah menghadap depan, tidak pernah profil setengah wajah.
    - **Karakter**: kepala default sudah tidak bulat sempurna & berambut padat. Beri tiap tokoh gaya/warna rambut
      berbeda (`hair:'short'|'side'|'pompadour'|'curly'|'long'|…`); jangan memakai `strands` (3 helai).
    - Cek tata letak dengan `sa.py stills <project> t --overview` sebelum render penuh.

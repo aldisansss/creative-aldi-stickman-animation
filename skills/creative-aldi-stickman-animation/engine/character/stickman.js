@@ -328,7 +328,9 @@ export function drawStickman(ctx, x, y, size, st = {}) {
   ctx.save();
   ctx.translate(0, torsoTop - hr * 0.82);
   ctx.rotate(deg(pose.headTilt || 0));
-  drawHead(ctx, hr, S, { ...st, turn, back, t });
+  // Wajah SELALU menghadap depan dengan dua mata penuh (aturan user): tubuh boleh menyamping (turn),
+  // tetapi kepala digambar dengan turn 0 → tidak ada wajah setengah/profil satu mata.
+  drawHead(ctx, hr, S, { ...st, turn: 0, back, t });
   ctx.restore();
   ctx.restore(); // lean
 

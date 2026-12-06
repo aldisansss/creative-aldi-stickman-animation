@@ -146,8 +146,9 @@ Karakter digambar sebagai billboard 2D yang otomatis menghadap kiri/kanan/depan/
   pernah setengah hilang, rambut diam. Bila karakter benar-benar MEMBELAKANGI kamera (> ±125°) gambar langsung
   berganti (cut) ke tampak belakang tanpa mata & mulut — pakai untuk momen "menengok ke belakang" (`hero.turn` ke
   arah menjauhi kamera). `yaw` tetap menentukan arah pose (menunjuk, melangkah ke kiri/kanan layar).
-- `'free'`: menoleh bertahap mengikuti sudut kamera (profil setengah wajah, 3/4 belakang). Jarang dipakai di gaya ini;
-  hanya bila adegan memang butuh tampak samping.
+- `'free'`: TUBUH menoleh bertahap mengikuti sudut kamera (badan, lengan & langkah tampak samping). **Wajah tetap
+  menghadap depan dengan dua mata penuh** — tidak pernah profil setengah wajah (aturan user). Pakai bila tubuh perlu
+  tampak samping (berjalan, mendorong, menggergaji dari samping).
 Arah pandang tanpa menoleh: `hero.face([{ t, look:[x,y] }])`.
 
 **Ekspresi**: `eyes`: normal, closed, happy, wide, half, dead, star, angry · `mouth`: flat, smile, grin, open, o, frown, smirk, wavy, scream, none · `brows`: angry, sad, worried, raised, flat · `look:[x,y]`.
