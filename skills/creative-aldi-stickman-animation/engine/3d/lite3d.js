@@ -456,7 +456,7 @@ export function createLite3D(canvas) {
       // arah hadap relatif kamera
       const yaw = deg(s.yaw || 0);
       const fw = [Math.sin(yaw), 0, Math.cos(yaw)];
-      const V = charView(-v3.dot(fw, f), v3.dot(fw, r));
+      const V = charView(-v3.dot(fw, f), v3.dot(fw, r), o.ch.facing);
       ctx.save();
       ctx.translate(su.foot[0], su.foot[1]);
       ctx.rotate(su.ang);

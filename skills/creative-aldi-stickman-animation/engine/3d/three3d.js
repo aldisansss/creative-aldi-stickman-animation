@@ -326,7 +326,7 @@ function createThree(THREE, outCanvas) {
         if (n.userData.blob) { n.userData.blob.visible = vis; n.userData.blob.position.set(s.pos[0], s.pos[1] + 0.006, s.pos[2]); }
         if (!inView([s.pos[0], s.pos[1] + h * k * 0.5, s.pos[2]], h * k * 0.75)) { prof('karakter', tc0); continue; } // di luar layar
         const yaw = deg(s.yaw || 0), fw = [Math.sin(yaw), 0, Math.cos(yaw)];
-        const V = charView(-v3.dot(fw, f), v3.dot(fw, r));
+        const V = charView(-v3.dot(fw, f), v3.dot(fw, r), o.ch.facing);
         // Resolusi kanvas karakter = tinggi tampilnya di layar (+15%). Saat close-up ekstrem (lebih besar dari batas
         // tekstur GPU), hanya BAGIAN papan yang terlihat di layar yang digambar (crop) → tetap tajam.
         const FHc = clamp((h * k * FPX) / depthOf([s.pos[0], s.pos[1] + h * 0.5, s.pos[2]]) * 1.15 * dynF, 256, 16384), FWc = FHc * 0.8;

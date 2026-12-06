@@ -132,10 +132,14 @@ Karakter digambar sebagai billboard 2D yang otomatis menghadap kiri/kanan/depan/
 
 **Pose**: `idle stand point pointUp wave cheer shrug think handsHips scared surprised laugh sad carry push reach sit crouch sneak facepalm angry holdUp lieDown` + prosedural `walk run talk panic laughHard drill/work` (pakai `speed`). Pose kustom: objek `{armR:[bahu,siku], armL, legR:[pinggul,lutut], legL, lean, headTilt, bodyY, squash}` (derajat).
 
-**Arah hadap & rambut**: arah hadap relatif kamera dihitung oleh `charView()` (stickman.js) — kontinu: menghadap depan →
-profil → membelakangi; wajah bergeser keluar tepi kepala & rambut menutup kepala BERTAHAP, dua mata → satu mata bertahap,
-dan detail asimetris (belahan rambut, bayangan, lencana) tidak membalik saat kamera melintas di depan karakter.
-Tidak perlu menghindari sudut kamera tertentu.
+**Arah wajah** (`W.character({ facing })`, dihitung `charView()` di stickman.js):
+- `'front'` (DEFAULT, gaya referensi): wajah & badan SELALU menghadap depan walau kamera pindah angle — mata tidak
+  pernah setengah hilang, rambut diam. Bila karakter benar-benar MEMBELAKANGI kamera (> ±125°) gambar langsung
+  berganti (cut) ke tampak belakang tanpa mata & mulut — pakai untuk momen "menengok ke belakang" (`hero.turn` ke
+  arah menjauhi kamera). `yaw` tetap menentukan arah pose (menunjuk, melangkah ke kiri/kanan layar).
+- `'free'`: menoleh bertahap mengikuti sudut kamera (profil setengah wajah, 3/4 belakang). Jarang dipakai di gaya ini;
+  hanya bila adegan memang butuh tampak samping.
+Arah pandang tanpa menoleh: `hero.face([{ t, look:[x,y] }])`.
 
 **Ekspresi**: `eyes`: normal, closed, happy, wide, half, dead, star, angry · `mouth`: flat, smile, grin, open, o, frown, smirk, wavy, scream, none · `brows`: angry, sad, worried, raised, flat · `look:[x,y]`.
 

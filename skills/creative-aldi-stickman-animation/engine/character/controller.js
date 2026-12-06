@@ -25,6 +25,9 @@ export function createCharacter(opts = {}) {
     visible: opts.visible ?? true,
     extra: opts.extra || null,           // callback(ctx, joints, t) gambar tambahan
     reaches: [],                         // target IK tangan (lihat ch.reach)
+    // arah wajah: 'front' (default, gaya referensi: wajah SELALU menghadap depan, rambut diam; membelakangi = cut ke
+    // tampak belakang) | 'free' (menoleh bertahap mengikuti sudut kamera: profil, 3/4 belakang)
+    facing: opts.facing || 'front',
     boardPull: opts.boardPull,           // (3D) jarak papan karakter ditarik ke arah kamera (meter); default 0.16×tinggi
   };
   /**

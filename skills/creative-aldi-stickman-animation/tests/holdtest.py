@@ -10,8 +10,9 @@ Kasus:
   - reach_world: ch.reach ke titik 3D di depan badan → tangan (proyeksi layar) tepat di titik itu, lengan di papan terpisah.
   - board_pull : papan karakter ditarik ke kamera tetapi PROYEKSI layar kaki & kepala tidak berubah (galat ≤ 0.5%).
   - head_hair  : kepala 'bean' tidak bulat sempurna; rambut default = massa padat (bukan helai); menoleh tidak menutup mata.
-  - view_smooth: kamera berputar mengitari karakter (depan → samping → belakang) → gambar berubah BERTAHAP, tidak ada
-                 lompatan (dulu: belahan rambut membalik saat flip berganti & rambut tiba-tiba menutup wajah di front<-0.3).
+  - view_front : mode default 'front' (gaya referensi) → kamera berputar ±110° di depan karakter: wajah & rambut TIDAK
+                 berubah sama sekali (tidak setengah hilang, tidak bergerak); membelakangi → tampak belakang (cut).
+  - view_smooth: mode 'free' → kamera berputar mengitari karakter → gambar berubah BERTAHAP, tanpa lompatan.
   - board_block: benda padat tepat di depan karakter (meja) → papan TIDAK ditarik masuk ke dalam benda itu.
 """
 from __future__ import annotations
@@ -82,8 +83,8 @@ async () => {
   // view_smooth: selisih piksel antar langkah sudut 3° harus kecil & merata (tidak ada satu langkah yang melompat)
   const cv = document.createElement('canvas'); cv.width = 160; cv.height = 200;
   const cx = cv.getContext('2d', { willReadFrequently: true });
-  const shot = (ang, hair) => {
-    const a = ang * Math.PI / 180, V = charView(Math.cos(a), Math.sin(a));
+  const shot = (ang, hair, mode = 'free') => {
+    const a = ang * Math.PI / 180, V = charView(Math.cos(a), Math.sin(a), mode);
     cx.setTransform(1, 0, 0, 1, 0, 0); cx.clearRect(0, 0, 160, 200);
     drawStickman(cx, 80, 560, 600, { ...V, style: { hair, glasses: true, badge: '#d33', shirtShade: true }, expr: { eyes: 'normal', mouth: 'smile' }, t: 0.5, blink: false });
     return cx.getImageData(0, 0, 160, 200).data;
@@ -106,6 +107,15 @@ async () => {
     if (v[i] > 2 * nb && v[i] - nb > 3) spike = spike || { hair, ang: -42 + 3 * i, step: v[i], neighbors: nb };
   }
   out.view_smooth = { max_step: +vmax.toFixed(4), at: vworst, spike, ok: !spike && vmax < 0.13 };
+  // view_front: mode default → wajah & rambut identik di semua sudut depan; belakang = cut
+  let fmax = 0, fat = null;
+  for (const hair of ['side', 'pompadour']) {
+    const ref = shot(0, hair, 'front');
+    for (let ang = -110; ang <= 110; ang += 5) { const dd = diff(ref, shot(ang, hair, 'front')); if (dd > fmax) { fmax = dd; fat = { hair, ang }; } }
+  }
+  const vb = charView(-1, 0.05, 'front'), vf = charView(-0.3, 0.95, 'front');
+  out.view_front = { max_diff: +fmax.toFixed(4), at: fat, back: vb.view, side_view: vf.view, side_turn: vf.turn,
+    ok: fmax < 0.003 && vb.view === 'back' && vf.view === 'front' && vf.turn === 0 };
   // board_block: meja 0.17 m di depan kaki (ke arah kamera) → tarikan papan < 0.17
   const W3 = createWorld({});
   const c3 = W3.character({ id: 'c3', pos: [0, 0, -1.0], yaw: 0 });

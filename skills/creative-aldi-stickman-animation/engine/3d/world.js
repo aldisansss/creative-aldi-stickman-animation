@@ -301,7 +301,7 @@ export function createWorld(opts = {}) {
       const atts = (byChar.get(o.ch.id) || []);
       // arah hadap relatif kamera — sama persis dengan backend
       const yaw = deg(s.yaw || 0), fw = [Math.sin(yaw), 0, Math.cos(yaw)];
-      const V = charView(-v3.dot(fw, f), v3.dot(fw, r)), { turn, flip, view } = V;
+      const V = charView(-v3.dot(fw, f), v3.dot(fw, r), o.ch.facing), { turn, flip, view } = V;
       // 1) tarikan papan ke arah kamera: dasar + kedalaman target raihan
       let B = charBoard(pose, s, h, kind, 0);
       let pull = kind === 'lite' ? 0 : (o.ch.boardPull ?? 0.16 * h);
