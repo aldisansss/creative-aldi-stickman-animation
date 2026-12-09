@@ -75,6 +75,9 @@ Adegan boleh `import` modul lokal project (mis. `import { livingRoom } from './l
 `couch` · `table` · `chair` · `lamp({on})` · `fridge` · `bed` · `crate` · `tree` · `bush` · `house` → `{group, body, roof}` · `ground({color,hills})` · `cloud` · `sign({text})` ·
 `car({color, lights})` → `{group, body}` (sedan, depan = +X; cat mobil, krom, kaca, karet) · `lampPost({h, on})` ·
 `stringLights({from, to, n, sag, colors})` (lampu hias tali) · `tube(W, a, b, {r, color, mat})` (pipa/rel/kabel dari titik a ke b).
+**Benda pegangan 3D semi-realistis** (titik asal = genggaman, ujung kerja +X, pakai dengan `W.attach`):
+`hacksaw({color, handle, length})` (gergaji besi) · `hammer` · `wrench` · `shovel` · `phone({screen})` · `mug({color})`.
+Benda pegangan lain → rakit sendiri dengan pola yang sama (`W.group` + primitif ber-`mat`).
 Ini titik awal — **buat objek baru sendiri** bila cerita butuh (kapal, benteng, gerobak, guci perunggu, dll.) dari primitif/extrude/mesh/sprite.
 
 ### Karakter
@@ -89,7 +92,8 @@ hero.turn([{ t:1.6, v:-30 }]);                 // arah hadap (derajat). 0 = meng
 hero.face([{ t:1.5, eyes:'wide', mouth:'o', brows:'raised', look:[1,0] }]);
 hero.talk([[2.0, 3.4]]);                        // mulut bergerak otomatis (pakai S.span('frasa dialog'))
 hero.show([{ t:0, v:false }, { t:2, v:true }]); hero.scaleKeys([{t:0,v:1},{t:1,v:1.2}]);
-// BENDA YANG DIPEGANG — wajib lewat salah satu cara ini (jangan menaruh benda di koordinat tetap "dekat tangan"):
+// BENDA YANG DIPEGANG — mode 3D: WAJIB benda 3D semi-realistis + W.attach (b). hero.hold (a) hanya untuk MODE 2D;
+// di mode 3D benda tidak boleh digambar 2D bergaya stickman (aturan user). Jangan menaruh benda di koordinat tetap.
 // (a) benda kecil 2D digambar DI tangan (satuan: tinggi karakter = 1, titik (0,0) = telapak tangan):
 hero.hold = [
   { hand:'R', draw:(ctx)=>{ /* pensil, cangkir, tiket */ } },
@@ -100,6 +104,11 @@ hero.hold = [
 // (b) benda 3D / sprite yang menempel ke tangan — posisinya dihitung ulang tiap frame dari pose & kamera:
 const box = W.sprite({ size:[0.5,0.4], anchor:'center', draw:(ctx)=>{ /* kardus, bungkus, buku */ } }); // TANPA parent
 W.attach(box, hero, { hand:'both', from: 1.0, to: 3.0 });   // 'R' | 'L' | 'both'
+// benda 3D (group/mesh) — CARA UTAMA mode 3D. Titik asal group = titik genggam, ujung kerja ke +X lokal:
+const saw = S.props.hacksaw(W);                               // prefab alat 3D semi-realistis
+W.attach(saw, hero, { hand:'R', rot:[0, 0, 15], from: 0, to: 4 });
+// rot = rotasi dasar [rx,ry,rz]; faceCamera (default true untuk benda 3D) = bidang XY benda menghadap kamera &
+// ujung +X mengikuti arah hadap karakter di layar → alat selalu terlihat utuh. faceCamera:false = pakai rot apa adanya.
 // 'both': benda di depan perut, kedua tangan di-IK ke TEPI benda (grip default = 42% lebar sprite, atau grip:meter)
 // lengan BAWAH + tangan digambar di depan benda, lengan ATAS di belakang benda (ikut papan badan) → selalu terlihat
 // memegang dari samping, di sudut kamera mana pun, tanpa lengan atas menembus benda.
@@ -137,8 +146,9 @@ Karakter digambar sebagai billboard 2D yang otomatis menghadap kiri/kanan/depan/
   pernah setengah hilang, rambut diam. Bila karakter benar-benar MEMBELAKANGI kamera (> ±125°) gambar langsung
   berganti (cut) ke tampak belakang tanpa mata & mulut — pakai untuk momen "menengok ke belakang" (`hero.turn` ke
   arah menjauhi kamera). `yaw` tetap menentukan arah pose (menunjuk, melangkah ke kiri/kanan layar).
-- `'free'`: menoleh bertahap mengikuti sudut kamera (profil setengah wajah, 3/4 belakang). Jarang dipakai di gaya ini;
-  hanya bila adegan memang butuh tampak samping.
+- `'free'`: TUBUH menoleh bertahap mengikuti sudut kamera (badan, lengan & langkah tampak samping). **Wajah tetap
+  menghadap depan dengan dua mata penuh** — tidak pernah profil setengah wajah (aturan user). Pakai bila tubuh perlu
+  tampak samping (berjalan, mendorong, menggergaji dari samping).
 Arah pandang tanpa menoleh: `hero.face([{ t, look:[x,y] }])`.
 
 **Ekspresi**: `eyes`: normal, closed, happy, wide, half, dead, star, angry · `mouth`: flat, smile, grin, open, o, frown, smirk, wavy, scream, none · `brows`: angry, sad, worried, raised, flat · `look:[x,y]`.

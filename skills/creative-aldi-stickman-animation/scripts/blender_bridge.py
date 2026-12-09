@@ -189,7 +189,11 @@ def probe_blender(test: bool = False) -> dict:
 
 # ------------------------------------------------------------------ render frame adegan
 def scene_backend(tl: dict, sc: dict) -> str:
-    return sc.get("backend") or tl.get("backend3d") or "lite"
+    if sc.get("backend") or tl.get("backend3d"):
+        return sc.get("backend") or tl.get("backend3d")
+    from common import locked_engine
+    e = locked_engine()
+    return e if e and e != "2d" else "lite"
 
 
 def quality(project: Path) -> str:
@@ -236,7 +240,7 @@ def ensure_frames(page, project: Path, tl: dict, sc: dict, frames, label: str = 
     blender = find_blender()
     if not blender:
         raise SystemExit("backend3d 'blender' dipilih tetapi Blender tidak ditemukan. Instal dari https://www.blender.org/download/ "
-                         "atau set BLENDER_PATH, lalu jalankan sa.py check --test. (Atau ganti backend3d ke 'three'.)")
+                         "atau set BLENDER_PATH, lalu jalankan sa.py check --test. JANGAN mengganti engine tanpa izin user.")
     q = quality(project)
     d = frame_dir(project, tl, sc)
     d.mkdir(parents=True, exist_ok=True)

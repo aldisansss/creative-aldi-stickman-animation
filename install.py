@@ -18,6 +18,8 @@ Opsi:
     --skip-test            lewati self-test (termasuk uji render Blender)
 
 Engine 3D di Claude Code: Blender Eevee (bila terpasang & lolos uji render) → Three.js → Lite3D.
+Engine DIPILIH SEKALI DI SINI (proses instalasi) lalu dikunci di <skill>/.engine.json. Saat membuat video engine
+tidak boleh diganti tanpa izin eksplisit user. Pilih manual: --engine blender|three|lite|2d.
 
 Semua unduhan HANYA dari sumber resmi:
     Python packages  → PyPI (pypi.org) ke dalam venv milik skill (.venv) — tidak mengubah Python sistem
@@ -156,6 +158,8 @@ def build_zip(skill_dir: Path, out: Path) -> Path:
                 continue
             if rel.parts[0] == "projects" and rel.name != "README.md":
                 continue
+            if rel.name in (".engine.json", ".blender_probe.json"):  # khusus mesin ini, tidak ikut paket
+                continue
             z.write(f, Path(NAME) / rel)
     return out
 
@@ -177,6 +181,8 @@ def main():
     ap.add_argument("--system-deps", action="store_true")
     ap.add_argument("--no-three", action="store_true")
     ap.add_argument("--skip-test", action="store_true")
+    ap.add_argument("--engine", choices=["blender", "three", "lite", "2d"],
+                    help="kunci engine secara manual (default: dipilih otomatis dari uji render instalasi)")
     ap.add_argument("--blender", action="store_true", help="izinkan instal/perbarui Blender dari sumber resmi bila komputer mumpuni")
     ap.add_argument("--plan", action="store_true", help="hanya tampilkan rencana & status lalu keluar")
     a = ap.parse_args()
@@ -301,6 +307,17 @@ def main():
         else:
             why = bl["why_hw"] or bl["text"]
         engine = f"{'Three.js' if three_ok else 'Lite3D'} — Blender tidak dipakai: {why}"
+    # KUNCI engine: hanya di sini (instalasi). Saat membuat video engine tidak dipilih ulang (SKILL.md bagian 2).
+    if a.engine:
+        key, engine = a.engine, f"{a.engine} (dipilih manual dengan --engine)"
+    else:
+        key = "blender" if blp and blp.get("ok") else ("three" if three_ok else "lite")
+    import json as _json
+    import datetime as _dt
+    (dest / ".engine.json").write_text(_json.dumps({
+        "engine": key, "reason": engine, "locked_at": _dt.datetime.now().isoformat(timespec="seconds"),
+        "rule": "Dipilih saat instalasi. Saat membuat video DILARANG diganti tanpa izin eksplisit user.",
+    }, indent=2, ensure_ascii=False), encoding="utf-8")
 
     say("\n[6] Membuat paket untuk Claude.ai…")
     sk, z = build_packages(dest, REPO / "dist")
@@ -314,6 +331,7 @@ def main():
     say("              (pastikan 'Code execution and file creation' aktif di Settings → Capabilities)")
     say(f"three.js    : {'terpasang & ikut di paket' if three_ok else 'tidak terpasang (Lite3D dipakai)'}")
     say(f"Engine 3D   : {engine}")
+    say(f"Engine kunci: {key}  (.engine.json — saat membuat video tidak diganti tanpa izin user; ubah: sa.py engine set …)")
     if test_ok is not None:
         say(f"Self-test   : {'LULUS' if test_ok else 'GAGAL — lihat log di atas'}")
     if not shutil.which("ffmpeg"):

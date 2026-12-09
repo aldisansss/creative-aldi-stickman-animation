@@ -29,6 +29,20 @@ ENGINE = SKILL_ROOT / "engine"
 ASPECTS = {"9:16": (9, 16), "16:9": (16, 9), "1:1": (1, 1)}
 RES = {"720p": 720, "1080p": 1080}
 
+# Engine dipilih SEKALI saat instalasi (`sa.py engine set …`) lalu DIKUNCI di file ini. Saat membuat video,
+# engine ini TIDAK BOLEH diganti tanpa izin eksplisit user (lihat SKILL.md bagian 2).
+ENGINE_LOCK = SKILL_ROOT / ".engine.json"
+ENGINE_CHOICES = ("blender", "three", "lite", "2d")
+
+
+def locked_engine():
+    """Engine yang dikunci saat instalasi, atau None bila belum pernah dipilih."""
+    try:
+        v = json.loads(ENGINE_LOCK.read_text(encoding="utf-8")).get("engine")
+        return v if v in ENGINE_CHOICES else None
+    except Exception:
+        return None
+
 
 def frame_size(aspect: str = "9:16", resolution: str = "1080p") -> tuple[int, int]:
     """Sisi pendek = 720/1080. 9:16 @1080p → 1080x1920."""

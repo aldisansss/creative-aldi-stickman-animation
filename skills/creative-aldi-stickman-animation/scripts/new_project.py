@@ -29,6 +29,10 @@ from common import SKILL_ROOT, find_three, save_json  # noqa: E402
 def default_backend() -> str:
     """Claude.ai chat → lite. Lainnya → blender bila `check --test` membuktikan Blender Eevee mumpuni di komputer ini,
     lalu three bila three.js terpasang, selain itu lite (AI wajib mencoba instal dulu, lihat SKILL.md)."""
+    from common import locked_engine
+    locked = locked_engine()
+    if locked:  # engine dikunci saat instalasi → selalu dipakai, tidak dipilih ulang
+        return locked
     if Path("/mnt/user-data").exists() or Path("/mnt/skills").exists():
         return "lite"
     probe = SKILL_ROOT / ".blender_probe.json"
@@ -81,7 +85,8 @@ def main():
     if not sb.exists():
         save_json(sb, {
             "title": a.name, "fps": a.fps, "aspect": a.aspect, "resolution": a.res, "audio": audio_rel,
-            "timingSource": timing, "backend3d": a.backend or default_backend(), "mode": "3d",
+            "timingSource": timing, "backend3d": (a.backend or default_backend()) if (a.backend or default_backend()) != "2d" else "lite",
+            "mode": "2d" if (a.backend or default_backend()) == "2d" else "3d",
             "defaultTransition": {"type": "whip", "dur": 0.35, "dir": "left"},
             "captionStyle": {}, "grade": {"vignette": 0.22},
             "scenes": [{"id": "s01", "startWord": 0, "notes": "HOOK"}],

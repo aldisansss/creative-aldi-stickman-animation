@@ -276,3 +276,68 @@ export function lampPost(W, p = {}) {
   if (p.on !== false) W.light({ parent: g, pos: [0.6, h - 0.3, 0], color: p.lightColor || '#ffd79a', radius: 3, intensity: 0.9 });
   return g;
 }
+
+// ---------------------------------------------------------------- BENDA PEGANGAN 3D (semi-realistis)
+// Semua: titik asal (0,0,0) = titik genggam, ujung kerja ke arah +X lokal, bidang lebar = XY lokal.
+// Pakai dengan W.attach(prefab, karakter, { hand:'R', from, to }) — JANGAN digambar 2D lewat hero.hold.
+const HG = (W, p) => W.group({ pos: p.pos || [0, 0, 0], rot: p.rot || [0, p.rotY || 0, 0], scale: p.scale ?? 1, id: p.id, parent: p.parent });
+
+/** Gergaji besi (hacksaw): rangka logam bercat, gagang karet, mata gergaji baja bergerigi. */
+export function hacksaw(W, p = {}) {
+  const g = HG(W, p), fc = p.color || '#2f62c9', L = p.length ?? 0.42;
+  W.box({ parent: g, anchor: 'center', pos: [0, -0.01, 0], rot: [0, 0, -12], size: [0.035, 0.12, 0.03], color: p.handle || '#b3261e', mat: 'rubber' });
+  tube(W, [0.0, 0.05, 0], [L, 0.05, 0], { r: 0.008, color: fc, mat: 'paint', parent: g });          // rangka atas
+  tube(W, [0.015, -0.035, 0], [0.015, 0.05, 0], { r: 0.008, color: fc, mat: 'paint', parent: g });   // kaki depan rangka
+  tube(W, [L, -0.035, 0], [L, 0.05, 0], { r: 0.008, color: fc, mat: 'paint', parent: g });           // kaki ujung
+  W.box({ parent: g, anchor: 'center', pos: [L / 2 + 0.008, -0.03, 0], size: [L, 0.02, 0.0025], color: '#cfd4db', mat: 'steel' }); // mata
+  const n = Math.round(L / 0.012);
+  for (let i = 0; i < n; i++) W.box({ parent: g, anchor: 'center', pos: [0.02 + i * (L - 0.01) / n, -0.042, 0], rot: [0, 0, 45], size: [0.006, 0.006, 0.0025], color: '#aeb4bc', mat: 'steel', castShadow: false });
+  for (const x of [0.015, L]) W.cylinder({ parent: g, anchor: 'center', pos: [x, -0.03, 0], rot: [90, 0, 0], r: 0.007, h: 0.012, sides: 8, color: '#9aa0a8', mat: 'chrome' }); // baut
+  return g;
+}
+
+/** Palu: gagang kayu, kepala baja (ujung kerja di +X). */
+export function hammer(W, p = {}) {
+  const g = HG(W, p);
+  W.box({ parent: g, anchor: 'center', pos: [0.09, 0, 0], size: [0.3, 0.028, 0.022], color: '#9b6a3c', mat: 'wood' });
+  W.box({ parent: g, anchor: 'center', pos: [-0.02, 0, 0], size: [0.1, 0.034, 0.028], color: '#1f1f22', mat: 'rubber' });
+  W.box({ parent: g, anchor: 'center', pos: [0.24, 0.0, 0], size: [0.04, 0.13, 0.036], color: '#6d737b', mat: 'steel' });
+  W.cylinder({ parent: g, anchor: 'center', pos: [0.24, 0.075, 0], r: 0.02, h: 0.03, sides: 12, color: '#8a9099', mat: 'steel' });
+  return g;
+}
+
+/** Kunci pas (wrench) baja krom. */
+export function wrench(W, p = {}) {
+  const g = HG(W, p);
+  W.box({ parent: g, anchor: 'center', pos: [0.08, 0, 0], size: [0.22, 0.022, 0.008], color: '#c3c8cf', mat: 'chrome' });
+  W.cylinder({ parent: g, anchor: 'center', pos: [0.2, 0, 0], rot: [90, 0, 0], r: 0.026, h: 0.01, sides: 16, color: '#c3c8cf', mat: 'chrome' });
+  W.box({ parent: g, anchor: 'center', pos: [0.225, 0, 0], size: [0.03, 0.018, 0.012], color: '#2a2d31', mat: 'steel' }); // celah rahang
+  return g;
+}
+
+/** Sekop: gagang kayu + daun baja. */
+export function shovel(W, p = {}) {
+  const g = HG(W, p);
+  W.box({ parent: g, anchor: 'center', pos: [0.3, 0, 0], size: [0.9, 0.03, 0.03], color: '#9b6a3c', mat: 'wood' });
+  W.box({ parent: g, anchor: 'center', pos: [-0.17, 0, 0], size: [0.05, 0.09, 0.03], color: '#1f1f22', mat: 'plastic' });
+  W.box({ parent: g, anchor: 'center', pos: [0.86, 0, 0], size: [0.26, 0.2, 0.012], color: '#7d838b', mat: 'metal' });
+  return g;
+}
+
+/** Ponsel: badan kaca gelap, layar menyala. */
+export function phone(W, p = {}) {
+  const g = HG(W, p);
+  W.box({ parent: g, anchor: 'center', pos: [0, 0.06, 0], size: [0.075, 0.155, 0.009], color: '#16181c', mat: 'glass' });
+  W.box({ parent: g, anchor: 'center', pos: [0, 0.06, 0.005], size: [0.066, 0.14, 0.001], color: p.screen || '#5fa8ff', emissive: true, glow: 1.5 });
+  return g;
+}
+
+/** Cangkir/mug keramik. */
+export function mug(W, p = {}) {
+  const g = HG(W, p);
+  W.cylinder({ parent: g, anchor: 'center', pos: [0.045, 0.0, 0], r: 0.04, h: 0.1, sides: 18, color: p.color || '#f2efe8', mat: 'plastic' });
+  W.cylinder({ parent: g, anchor: 'center', pos: [0.045, 0.045, 0], r: 0.034, h: 0.012, sides: 18, color: '#4a2c17', mat: 'water' });
+  W.box({ parent: g, anchor: 'center', pos: [0.0, 0.0, 0], size: [0.02, 0.06, 0.012], color: p.color || '#f2efe8', mat: 'plastic' });
+  return g;
+}
+
