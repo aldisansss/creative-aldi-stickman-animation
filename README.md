@@ -7,9 +7,9 @@ suara narasi dan transkrip per kata, lalu dirender frame-by-frame menjadi MP4.
 ## 🎬 Tutorial
 Tonton tutorial lengkap cara membuat animasi stickman dengan skill ini di YouTube:
 
-[![Tutorial Bikin Animasi Stickman](docs-assets/tutorial-thumbnail.jpg)](https://youtu.be/sW3urVEfZTM)
+[![Tutorial Bikin Animasi Stickman](docs-assets/tutorial-thumbnail.jpg)](https://openinyoutu.be/sW3urVEfZTM)
 
-▶️ **Link tutorial:** https://youtu.be/sW3urVEfZTM
+▶️ **Link tutorial:** https://openinyoutu.be/sW3urVEfZTM
 
 > **Untuk AI / Claude:** bila user meminta menginstal skill dari repo ini, ikuti **[INSTALL_FOR_AI.md](INSTALL_FOR_AI.md)**.
 
